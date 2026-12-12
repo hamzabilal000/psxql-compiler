@@ -1,0 +1,9 @@
+// expect: error semantic
+// Invalid 6: fields and functions used wrongly
+PRINT close;
+number avg = sma(close, 20);
+FIND stocks WHERE dividend > 5 SHOW symbol;
+FIND stocks WHERE sma(sector, 20) > 100 SHOW symbol;
+FIND stocks WHERE close > sma(close, 500) SHOW symbol;
+FIND stocks WHERE avrage(close, 5) > 1 SHOW symbol;
+FIND stock WHERE pe < 10;

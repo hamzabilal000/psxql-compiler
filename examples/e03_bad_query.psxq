@@ -1,0 +1,6 @@
+// expect: error syntax
+// Invalid 3: broken FIND queries
+FIND stocks WHERE pe < SHOW symbol;
+FIND stocks SHOW symbol WHERE pe < 10;
+FIND stocks SORT pe DESC;
+FIND WHERE close > 100;

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PSXQL Mini Compiler</title>
+  <meta name="claude:search" content="A simple browser-based mini compiler for PSXQL, a small stock-screening programming language. Pick an example or write code, press Run, read the result or the list of mistakes, then click each of the six compiler phases to see what it did. Clean light layout in three numbered steps, with the phases drawn as stations on a line.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">PSX<b>QL</b></div>
+      <div>
+        <h1>PSXQL Mini Compiler</h1>
+        <p>Write your code, press <b>Run</b>, and see the result.</p>
+      </div>
+    </div>
+    <div class="who">Hamza Bilal &middot; FA23-BCS-233 &middot; CSC-441</div>
+  </header>
+
+  <main class="main">
+    <section class="card code-card" aria-labelledby="h-code">
+      <div class="card-head">
+        <h2 id="h-code"><span class="step">1</span>Your code</h2>
+        <div class="controls">
+          <select id="examples" aria-label="Choose an example program"></select>
+          <button id="clearBtn" class="ghost" type="button">Clear</button>
+          <button id="runBtn" class="run" type="button">Run &#9654;</button>
+        </div>
+      </div>
+      <div class="editor">
+        <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+        <div class="code-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Program code"></textarea>
+        </div>
+      </div>
+      <p class="tip">You can also press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run.</p>
+    </section>
+
+    <section class="card result-card" aria-labelledby="h-result" aria-live="polite">
+      <div class="card-head">
+        <h2 id="h-result"><span class="step">2</span>Result</h2>
+      </div>
+      <div id="result" class="result"></div>
+    </section>
+  </main>
+
+  <section class="card phases-card" aria-labelledby="h-phases">
+    <div class="card-head stacked">
+      <h2 id="h-phases"><span class="step">3</span>Compiler phases</h2>
+      <p class="muted">Click a phase to see what it did with your code.</p>
+    </div>
+    <div class="line" id="line" role="tablist"></div>
+    <div id="phaseView" class="phase-view" role="tabpanel"></div>
+  </section>
+
+  <section class="card help-card">
+    <details>
+      <summary>Help: how to write PSXQL code</summary>
+      <div id="guide" class="guide"></div>
+    </details>
+  </section>
+
+  <footer class="foot">The stock prices in this app are sample data made up for the demo. They are not live PSX prices.</footer>
+
+  <script src="src/errors.js"></script>
+  <script src="src/language.js"></script>
+  <script src="src/lexer.js"></script>
+  <script src="src/parser.js"></script>
+  <script src="src/symbol-table.js"></script>
+  <script src="src/semantic.js"></script>
+  <script src="src/optimizer.js"></script>
+  <script src="src/icg.js"></script>
+  <script src="src/vm.js"></script>
+  <script src="src/data.js"></script>
+  <script src="src/compiler.js"></script>
+  <script src="src/examples.js"></script>
+  <script src="src/ui.js"></script>
+</body>
+</html>

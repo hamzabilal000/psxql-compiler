@@ -1,0 +1,4 @@
+// expect: ok
+// Example 6: SHOW * and the default columns
+FIND stocks WHERE symbol == "LUCK" SHOW *;
+FIND stocks WHERE sector == "Fertilizer";

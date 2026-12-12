@@ -1,0 +1,10 @@
+// expect: error semantic "Type mismatch"
+// Invalid 5: data type errors
+number x = "hello";
+string title = 25;
+bool flag = 5 + true;
+IF (x) { PRINT "yes"; }
+number y = 10;
+y = y > 5;
+FIND stocks WHERE sector > 5 SHOW symbol;
+FIND stocks WHERE pe SHOW symbol;

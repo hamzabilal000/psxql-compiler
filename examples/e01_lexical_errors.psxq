@@ -1,0 +1,7 @@
+// expect: error lexical
+// Invalid 1: lexical errors (bad characters, bad numbers, unclosed string)
+number price = 12.5.3;
+number 2fast = 10;
+string s = "Cement;
+number x = 5 @ 2;
+bool ok = price > 5 && x < 3;

@@ -1,0 +1,3001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PSXQL Mini Compiler</title>
+  <meta name="claude:search" content="A simple browser-based mini compiler for PSXQL, a small stock-screening programming language. Pick an example or write code, press Run, read the result or the list of mistakes, then click each of the six compiler phases to see what it did. Clean light layout in three numbered steps, with the phases drawn as stations on a line.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+  <style>
+/*
+  VOICE   calm, clear teaching tool: a student should understand it at a glance
+  IDEA    a metro line: your code travels through 6 stations (the phases)
+  PICTURE the line of stations, green when passed, red where it stopped
+  COLOUR  white cards on a soft grey page, metro blue for actions, green ok, red mistakes
+  TYPE    Figtree for text, JetBrains Mono for code; 3 numbered steps top to bottom
+*/
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f5f8, #0e1116);
+  --card: light-dark(#ffffff, #161a20);
+  --ink: light-dark(#14171c, #e8ebef);
+  --muted: light-dark(#5b6472, #9aa4b2);
+  --line: light-dark(#e1e5eb, #2a3038);
+  --soft: light-dark(#f7f8fa, #1c2129);
+  --blue: light-dark(#0a5cff, #4d8dff);
+  --blue-soft: light-dark(#e8f0ff, #15233d);
+  --green: light-dark(#00a05a, #2fc27b);
+  --green-soft: light-dark(#e6f6ee, #11291e);
+  --red: light-dark(#d9231c, #ff6b63);
+  --red-soft: light-dark(#fdecec, #321617);
+  --amber: light-dark(#a86a00, #ffc43d);
+  --amber-soft: light-dark(#fff6e0, #2d2510);
+  --code-bg: light-dark(#fbfcfd, #0b0e12);
+  --kw: light-dark(#c4152c, #ff7b9c);
+  --field: light-dark(#7a3fd1, #d2a8ff);
+  --fn: light-dark(#0b7a75, #7ee0d1);
+  --num: light-dark(#b25e00, #f2cc60);
+  --str: light-dark(#1f7a3a, #9fdca8);
+  --op: light-dark(#0a5cff, #79c0ff);
+  --mono: "JetBrains Mono", ui-monospace, Consolas, "Courier New", monospace;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); overflow-x: clip;
+  font: 17px/1.6 Figtree, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  padding: 0 max(3vw, 12px) 32px;
+}
+button, select, input, textarea { font: inherit; color: inherit; }
+.muted { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- header ---------- */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; max-width: 1000px; margin: 0 auto; padding: 22px 0 14px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.logo { flex: none; font: 800 20px/1 var(--mono); background: var(--blue); color: #fff; padding: 12px 12px; border-radius: 12px; letter-spacing: .5px; }
+.logo b { color: #ffd34d; }
+.brand h1 { font-size: 30px; line-height: 1.1; margin: 0; font-weight: 800; }
+.brand p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.who { color: var(--muted); font-size: 14px; }
+
+/* ---------- how to use ---------- */
+.howto { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1000px; margin: 0 auto 16px; padding: 0; }
+.howto li { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 14.5px; }
+.howto span { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 800; font-size: 13px; }
+
+/* ---------- cards ---------- */
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 1000px; margin: 0 auto; align-items: start; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.phases-card, .help-card { max-width: 1000px; margin: 18px auto 0; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
+.card-head.stacked { display: block; }
+.card-head.stacked p { margin: 6px 0 0; }
+h2 { display: flex; align-items: center; gap: 12px; font-size: 23px; margin: 0; font-weight: 800; }
+.step { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--card); font-size: 15px; flex: none; }
+
+/* ---------- controls ---------- */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+select, button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); padding: 0 14px; cursor: pointer; }
+select { max-width: 300px; font-size: 15px; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ghost:hover { background: var(--soft); }
+.run { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; padding: 0 22px; font-size: 16px; }
+.run:hover { filter: brightness(1.08); }
+kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--soft); }
+.tip { margin: 10px 0 0; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- editor (textarea over a coloured copy) ---------- */
+.editor { display: flex; height: 380px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--code-bg); }
+.gutter { margin: 0; padding: 14px 8px 14px 12px; min-width: 46px; text-align: right; color: var(--muted); opacity: .7; user-select: none; font: 15px/1.7 var(--mono); border-right: 1px solid var(--line); background: var(--soft); overflow: hidden; }
+.gutter .err { color: var(--red); font-weight: 700; opacity: 1; }
+.code-area { position: relative; flex: 1; }
+.code-area textarea, .code-area pre { position: absolute; inset: 0; margin: 0; padding: 14px 16px; border: 0; font: 15px/1.7 var(--mono); tab-size: 4; white-space: pre; overflow: auto; }
+.code-area textarea { background: transparent; color: transparent; caret-color: var(--ink); resize: none; outline: none; z-index: 2; }
+.code-area textarea::selection { background: color-mix(in srgb, var(--blue) 25%, transparent); color: transparent; }
+.code-area pre { pointer-events: none; z-index: 1; color: var(--ink); }
+.hl-kw { color: var(--kw); font-weight: 600; } .hl-op { color: var(--op); } .hl-num { color: var(--num); }
+.hl-str { color: var(--str); } .hl-field { color: var(--field); } .hl-fn { color: var(--fn); }
+.hl-com { color: var(--muted); font-style: italic; } .hl-bool { color: var(--num); font-weight: 600; }
+
+/* ---------- result ---------- */
+.result { display: grid; gap: 14px; }
+.banner { display: flex; gap: 14px; align-items: center; border-radius: 12px; padding: 14px 16px; }
+.banner .big { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 800; color: #fff; flex: none; }
+.banner b { display: block; font-size: 20px; line-height: 1.25; }
+.banner span { font-size: 15px; color: var(--muted); }
+.banner.ok { background: var(--green-soft); } .banner.ok .big { background: var(--green); }
+.banner.bad { background: var(--red-soft); } .banner.bad .big { background: var(--red); }
+.sub-title { font-size: 15px; font-weight: 700; margin: 4px 0 -4px; }
+.mistake { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start; text-align: left; width: 100%; min-height: 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 10px; background: var(--card); cursor: pointer; }
+.mistake:hover { background: var(--soft); }
+.mistake .ln { font: 600 13px var(--mono); color: var(--red); background: var(--red-soft); border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
+.mistake .msg { font-weight: 600; }
+.mistake .fix { grid-column: 2; color: var(--muted); font-size: 14px; }
+.mistake.warn { border-left-color: var(--amber); }
+.mistake.warn .ln { color: var(--amber); background: var(--amber-soft); }
+.printed { font: 14px/1.7 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; }
+.query { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.query header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 10px 14px; background: var(--soft); font-size: 14px; border-bottom: 1px solid var(--line); }
+.query header b { color: var(--green); }
+.empty { color: var(--muted); padding: 12px 14px; font-style: italic; }
+
+/* ---------- tables ---------- */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; background: var(--soft); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.code, .code { font-family: var(--mono); font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+
+/* ---------- metro line of phases ---------- */
+.line { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 6px 0 18px; }
+.line::before { content: ""; position: absolute; left: 8%; right: 8%; top: 22px; height: 6px; border-radius: 3px; background: var(--line); }
+.station { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; min-height: 0; padding: 0 6px 10px; border: 2px solid transparent; border-radius: 14px; background: none; }
+.station .dot { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 18px; background: var(--card); border: 5px solid var(--line); color: var(--muted); }
+.station .name { font-weight: 700; font-size: 15px; line-height: 1.25; }
+.station .what { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.station.ok .dot { border-color: var(--green); color: var(--green); }
+.station.bad .dot { border-color: var(--red); background: var(--red); color: #fff; }
+.station.skip { opacity: .55; }
+.station:hover { background: var(--soft); }
+.station.sel { background: var(--blue-soft); border-color: var(--blue); }
+
+.phase-view { border-top: 1px solid var(--line); padding-top: 18px; }
+.phase-view .scroll { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; max-width: 900px; }
+.phase-view .scroll th { position: sticky; top: 0; z-index: 1; }
+.phase-view h3 { font-size: 19px; margin: 0 0 6px; }
+.explain { background: var(--soft); border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; font-size: 15px; max-width: 900px; }
+.explain b { color: var(--blue); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: 13.5px; }
+.chip b { display: block; font-size: 20px; line-height: 1.2; }
+.cat { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.cat-KEYWORD { background: color-mix(in srgb, var(--kw) 14%, transparent); color: var(--kw); }
+.cat-IDENTIFIER { background: color-mix(in srgb, var(--field) 14%, transparent); color: var(--field); }
+.cat-OPERATOR { background: color-mix(in srgb, var(--op) 14%, transparent); color: var(--op); }
+.cat-CONSTANT { background: color-mix(in srgb, var(--num) 16%, transparent); color: var(--num); }
+.cat-SEPARATOR { background: var(--soft); color: var(--muted); }
+.not-run { background: var(--amber-soft); border-radius: 10px; padding: 14px 16px; }
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+.toggle button { border: 0; border-radius: 0; min-height: 40px; }
+.toggle button.on { background: var(--blue); color: #fff; }
+
+/* parse tree */
+.tree, .tree ul { list-style: none; margin: 0; padding-left: 20px; }
+.tree { padding-left: 0; font: 13.5px/1.8 var(--mono); }
+.tree li { position: relative; }
+.tree ul li::before { content: ""; position: absolute; left: -13px; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.tree ul li::after { content: ""; position: absolute; left: -13px; top: .9em; width: 10px; border-top: 1px solid var(--line); }
+.tree ul li:last-child::before { bottom: auto; height: .9em; }
+.tree summary { cursor: pointer; }
+.n-kind { color: var(--kw); font-weight: 600; } .n-type { color: var(--fn); font-size: 12px; } .n-role { color: var(--muted); font-size: 12px; }
+
+/* TAC */
+.tac { font: 13.5px/1.7 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 0; max-height: 520px; overflow: auto; }
+.tac div { display: flex; padding: 0 14px; white-space: pre; }
+.tac .i { color: var(--muted); width: 34px; flex: none; text-align: right; margin-right: 16px; }
+.tac .lbl { color: var(--amber); font-weight: 700; }
+.tac .ins { padding-left: 26px; }
+
+/* guide */
+.help-card summary { cursor: pointer; font-weight: 700; font-size: 17px; }
+.guide { margin-top: 14px; display: grid; gap: 18px; }
+.guide h4 { margin: 0 0 8px; font-size: 15px; }
+.guide pre { font: 13px/1.6 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0; }
+.foot { max-width: 1000px; margin: 16px auto 0; color: var(--muted); font-size: 13px; text-align: center; }
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 980px) {
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .line { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+  .line::before { display: none; }
+}
+@media (max-width: 600px) {
+  body { padding: 0 10px 24px; }
+  .brand h1 { font-size: 22px; }
+  .card { padding: 14px; }
+  .editor { height: 360px; }
+  .controls { width: 100%; }
+  select { flex: 1 1 100%; max-width: none; }
+  .controls button { flex: 1; }
+  .line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">PSX<b>QL</b></div>
+      <div>
+        <h1>PSXQL Mini Compiler</h1>
+        <p>Write your code, press <b>Run</b>, and see the result.</p>
+      </div>
+    </div>
+    <div class="who">Hamza Bilal &middot; FA23-BCS-233 &middot; CSC-441</div>
+  </header>
+
+  <main class="main">
+    <section class="card code-card" aria-labelledby="h-code">
+      <div class="card-head">
+        <h2 id="h-code"><span class="step">1</span>Your code</h2>
+        <div class="controls">
+          <select id="examples" aria-label="Choose an example program"></select>
+          <button id="clearBtn" class="ghost" type="button">Clear</button>
+          <button id="runBtn" class="run" type="button">Run &#9654;</button>
+        </div>
+      </div>
+      <div class="editor">
+        <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+        <div class="code-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Program code"></textarea>
+        </div>
+      </div>
+      <p class="tip">You can also press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run.</p>
+    </section>
+
+    <section class="card result-card" aria-labelledby="h-result" aria-live="polite">
+      <div class="card-head">
+        <h2 id="h-result"><span class="step">2</span>Result</h2>
+      </div>
+      <div id="result" class="result"></div>
+    </section>
+  </main>
+
+  <section class="card phases-card" aria-labelledby="h-phases">
+    <div class="card-head stacked">
+      <h2 id="h-phases"><span class="step">3</span>Compiler phases</h2>
+      <p class="muted">Click a phase to see what it did with your code.</p>
+    </div>
+    <div class="line" id="line" role="tablist"></div>
+    <div id="phaseView" class="phase-view" role="tabpanel"></div>
+  </section>
+
+  <section class="card help-card">
+    <details>
+      <summary>Help: how to write PSXQL code</summary>
+      <div id="guide" class="guide"></div>
+    </details>
+  </section>
+
+  <footer class="foot">The stock prices in this app are sample data made up for the demo. They are not live PSX prices.</footer>
+
+  <script>
+/*
+ * PSXQL Compiler - errors.js
+ * --------------------------------------------------------------
+ * Shared error classes used by every phase of the compiler, and a
+ * small "did you mean ...?" helper for friendly error messages.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+
+  /**
+   * One error found by a compiler phase.
+   * phase   : 'Lexical' | 'Syntax' | 'Semantic' | 'Optimization' | 'Runtime'
+   * message : what went wrong (plain English)
+   * line/col: where it went wrong in the source code
+   * hint    : optional advice on how to fix it
+   */
+  class CompileError {
+    constructor(phase, message, line, col, hint) {
+      this.phase = phase;
+      this.message = message;
+      this.line = line || 0;
+      this.col = col || 0;
+      this.hint = hint || '';
+      this.severity = 'error';
+    }
+
+    toString() {
+      const where = this.line ? `Line ${this.line}, Col ${this.col}` : 'Program';
+      const hint = this.hint ? `\n      Hint: ${this.hint}` : '';
+      return `${this.severity === 'error' ? 'ERROR' : 'WARNING'} [${this.phase}] ${where}: ${this.message}${hint}`;
+    }
+  }
+
+  /** A warning does not stop compilation, but is shown to the user. */
+  class CompileWarning extends CompileError {
+    constructor(phase, message, line, col, hint) {
+      super(phase, message, line, col, hint);
+      this.severity = 'warning';
+    }
+  }
+
+  /** Edit distance between two words (used for spelling suggestions). */
+  function levenshtein(a, b) {
+    const dp = [];
+    for (let i = 0; i <= a.length; i++) {
+      dp[i] = [i];
+      for (let j = 1; j <= b.length; j++) {
+        dp[i][j] = i === 0 ? j : Math.min(
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1,
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+    }
+    return dp[a.length][b.length];
+  }
+
+  /** Returns the closest name from candidates, or null if nothing is close. */
+  function suggest(name, candidates) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const c of candidates) {
+      const d = levenshtein(name.toLowerCase(), String(c).toLowerCase());
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = c;
+      }
+    }
+    const allowed = Math.max(1, Math.floor(name.length / 3));
+    return bestDistance <= allowed ? best : null;
+  }
+
+  P.CompileError = CompileError;
+  P.CompileWarning = CompileWarning;
+  P.suggest = suggest;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - language.js
+ * --------------------------------------------------------------
+ * The "specification" of the PSXQL language in one place:
+ * keywords, operators, separators, stock fields, built-in functions
+ * and the grammar. Every other phase reads from here.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+
+  const LANGUAGE = {
+    name: 'PSXQL',
+    fullName: 'PSX Query Language',
+    fileExtension: '.psxq',
+
+    // Reserved words (case-insensitive: FIND, find and Find are the same)
+    keywords: ['number', 'string', 'bool', 'print', 'if', 'else', 'while',
+      'find', 'where', 'sort', 'by', 'asc', 'desc', 'limit', 'show'],
+
+    // Logical operators written as words
+    wordOperators: ['and', 'or', 'not'],
+
+    // Boolean constants
+    booleans: ['true', 'false'],
+
+    // Symbolic operators (two-character ones are checked first)
+    operators: ['==', '!=', '<=', '>=', '+', '-', '*', '/', '%', '=', '<', '>'],
+
+    separators: ['(', ')', '{', '}', ',', ';'],
+
+    // Number suffixes: 5K = 5,000   2.5M = 2,500,000   1B = 1,000,000,000
+    numberSuffixes: { k: 1e3, m: 1e6, b: 1e9 },
+
+    maxIdentifierLength: 32,
+
+    dataTypes: ['number', 'string', 'bool'],
+
+    // The only dataset that can be queried with FIND
+    datasets: ['stocks'],
+
+    // Fields of each stock row and their data types
+    fields: {
+      symbol: 'string',
+      name: 'string',
+      sector: 'string',
+      open: 'number',
+      high: 'number',
+      low: 'number',
+      close: 'number',
+      volume: 'number',
+      pe: 'number',
+      eps: 'number',
+      dividend_yield: 'number',
+      market_cap: 'number'
+    },
+
+    fieldDescriptions: {
+      symbol: 'Ticker symbol, e.g. "LUCK"',
+      name: 'Company name',
+      sector: 'Sector, e.g. "Cement", "Banks"',
+      open: 'Latest opening price (Rs.)',
+      high: 'Latest day high (Rs.)',
+      low: 'Latest day low (Rs.)',
+      close: 'Latest closing price (Rs.)',
+      volume: 'Latest day traded volume (shares)',
+      pe: 'Price-to-earnings ratio',
+      eps: 'Earnings per share (Rs.)',
+      dividend_yield: 'Dividend yield (%)',
+      market_cap: 'Market capitalisation (Rs. billion)'
+    },
+
+    // Fields that have 60 days of history (used by sma, change, max, min)
+    seriesFields: ['open', 'high', 'low', 'close', 'volume'],
+
+    historyDays: 60,
+
+    defaultShowColumns: ['symbol', 'sector', 'close'],
+
+    // Built-in functions.
+    //   params : 'number' = any number expression, 'series' = a price series field
+    //   rowOnly: true means it needs a stock row, so it only works inside FIND
+    functions: {
+      abs:    { min: 1, max: 1, params: ['number'], returns: 'number', rowOnly: false, description: 'abs(x) - absolute value of x' },
+      round:  { min: 1, max: 2, params: ['number', 'number'], returns: 'number', rowOnly: false, description: 'round(x, d) - round x to d decimal places (d is optional)' },
+      sma:    { min: 2, max: 2, params: ['series', 'number'], returns: 'number', rowOnly: true, maxPeriod: 60, description: 'sma(close, n) - simple moving average of the last n days' },
+      change: { min: 2, max: 2, params: ['series', 'number'], returns: 'number', rowOnly: true, maxPeriod: 59, description: 'change(close, n) - percentage change over the last n days' },
+      max:    { min: 2, max: 2, params: ['series', 'number'], returns: 'number', rowOnly: true, maxPeriod: 60, description: 'max(high, n) - highest value in the last n days' },
+      min:    { min: 2, max: 2, params: ['series', 'number'], returns: 'number', rowOnly: true, maxPeriod: 60, description: 'min(low, n) - lowest value in the last n days' }
+    }
+  };
+
+  // The grammar in EBNF. Shown in the UI and in the report.
+  LANGUAGE.grammar = String.raw`program      → statement* EOF
+
+statement    → declaration
+             | assignment
+             | printStmt
+             | ifStmt
+             | whileStmt
+             | findStmt
+             | block
+
+declaration  → type IDENTIFIER ( "=" expression )? ";"
+type         → "number" | "string" | "bool"
+assignment   → IDENTIFIER "=" expression ";"
+printStmt    → "PRINT" expression ( "," expression )* ";"
+ifStmt       → "IF" "(" expression ")" block ( "ELSE" ( ifStmt | block ) )?
+whileStmt    → "WHILE" "(" expression ")" block
+block        → "{" statement* "}"
+
+findStmt     → "FIND" IDENTIFIER whereClause? sortClause?
+               limitClause? showClause? ";"
+whereClause  → "WHERE" expression
+sortClause   → "SORT" "BY" expression ( "ASC" | "DESC" )?
+limitClause  → "LIMIT" expression
+showClause   → "SHOW" ( "*" | expression ( "," expression )* )
+
+expression   → orExpr
+orExpr       → andExpr ( "OR" andExpr )*
+andExpr      → notExpr ( "AND" notExpr )*
+notExpr      → "NOT" notExpr | comparison
+comparison   → additive ( compOp additive )?
+compOp       → "==" | "!=" | "<" | ">" | "<=" | ">="
+additive     → term ( ( "+" | "-" ) term )*
+term         → unary ( ( "*" | "/" | "%" ) unary )*
+unary        → "-" unary | primary
+primary      → NUMBER | STRING | "true" | "false"
+             | IDENTIFIER
+             | IDENTIFIER "(" arguments? ")"
+             | "(" expression ")"
+arguments    → expression ( "," expression )*`;
+
+  LANGUAGE.tokenRules = String.raw`IDENTIFIER → letter ( letter | digit | "_" )*        (max 32 characters)
+NUMBER     → digit+ ( "." digit+ )? ( "K" | "M" | "B" )?
+             e.g. 25   12.75   5K = 5000   2.5M = 2500000   1B
+STRING     → '"' ( any character except '"' or newline | escape )* '"'
+             escapes: \"  \\  \n  \t
+BOOLEAN    → "true" | "false"
+COMMENT    → "//" to end of line   |   "/*" ... "*/"   (ignored)
+WHITESPACE → space, tab, newline                       (ignored)`;
+
+  P.LANGUAGE = LANGUAGE;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - lexer.js   (PHASE 1: LEXICAL ANALYSIS)
+ * --------------------------------------------------------------
+ * Reads the source code character by character and groups the
+ * characters into tokens. Each token gets a category:
+ *
+ *   KEYWORD     number, string, bool, PRINT, IF, ELSE, WHILE, FIND, WHERE ...
+ *   IDENTIFIER  variable names, field names, function names
+ *   OPERATOR    + - * / % = == != < > <= >= AND OR NOT
+ *   CONSTANT    numbers (25, 12.5, 5M), strings ("Cement"), booleans (true)
+ *   SEPARATOR   ( ) { } , ;
+ *
+ * Comments and whitespace are skipped. Lexical errors (bad characters,
+ * bad numbers, unclosed strings ...) are collected, and scanning
+ * continues so that all lexical errors are reported at once.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { CompileError, LANGUAGE } = P;
+
+  class Token {
+    constructor(category, type, lexeme, value, line, col) {
+      this.category = category; // KEYWORD | IDENTIFIER | OPERATOR | CONSTANT | SEPARATOR | EOF
+      this.type = type;         // e.g. 'FIND', 'IDENTIFIER', '==', 'NUM_LITERAL', ';'
+      this.lexeme = lexeme;     // exact text from the source
+      this.value = value;       // value of a constant (number / string / bool)
+      this.line = line;
+      this.col = col;
+    }
+  }
+
+  const isDigit = (c) => c !== undefined && c >= '0' && c <= '9';
+  const isLetter = (c) => c !== undefined && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+  const isIdChar = (c) => isLetter(c) || isDigit(c) || c === '_';
+
+  function tokenize(source) {
+    const tokens = [];
+    const errors = [];
+    let i = 0;
+    let line = 1;
+    let col = 1;
+
+    const peek = (offset = 0) => source[i + offset];
+    const atEnd = () => i >= source.length;
+
+    function advance() {
+      const ch = source[i++];
+      if (ch === '\n') { line++; col = 1; } else { col++; }
+      return ch;
+    }
+
+    function error(message, l, c, hint) {
+      errors.push(new CompileError('Lexical', message, l, c, hint));
+    }
+
+    function add(category, type, lexeme, value, l, c) {
+      tokens.push(new Token(category, type, lexeme, value, l, c));
+    }
+
+    // ---------- numbers: 25  12.75  5K  2.5M ----------
+    function scanNumber(l, c) {
+      let text = '';
+      while (isDigit(peek())) text += advance();
+
+      if (peek() === '.') {
+        if (isDigit(peek(1))) {
+          text += advance();
+          while (isDigit(peek())) text += advance();
+        } else {
+          text += advance();
+          error(`Invalid number '${text}'`, l, c, 'A digit must come after the decimal point, e.g. 12.0');
+          return;
+        }
+      }
+
+      // A second decimal point, e.g. 12.5.3
+      if (peek() === '.' && isDigit(peek(1))) {
+        while (peek() === '.' || isDigit(peek())) text += advance();
+        error(`Invalid number '${text}' (it has more than one decimal point)`, l, c);
+        return;
+      }
+
+      let value = parseFloat(text);
+      const s = peek();
+      if (s !== undefined && 'kKmMbB'.includes(s) && !isIdChar(peek(1))) {
+        text += advance();
+        value = Math.round(value * LANGUAGE.numberSuffixes[s.toLowerCase()] * 1e6) / 1e6;
+      } else if (isIdChar(s)) {
+        while (isIdChar(peek())) text += advance();
+        error(`Invalid number '${text}'`, l, c,
+          'Names cannot start with a digit. Allowed number suffixes are K, M and B (e.g. 5M)');
+        return;
+      }
+      add('CONSTANT', 'NUM_LITERAL', text, value, l, c);
+    }
+
+    // ---------- identifiers, keywords, AND/OR/NOT, true/false ----------
+    function scanWord(l, c) {
+      let text = '';
+      while (isIdChar(peek())) text += advance();
+      const lower = text.toLowerCase();
+
+      if (LANGUAGE.keywords.includes(lower)) {
+        add('KEYWORD', lower.toUpperCase(), text, null, l, c);
+      } else if (LANGUAGE.wordOperators.includes(lower)) {
+        add('OPERATOR', lower.toUpperCase(), text, null, l, c);
+      } else if (LANGUAGE.booleans.includes(lower)) {
+        add('CONSTANT', 'BOOL_LITERAL', text, lower === 'true', l, c);
+      } else {
+        if (text.length > LANGUAGE.maxIdentifierLength) {
+          error(`Identifier '${text.slice(0, 12)}...' is too long (${text.length} characters)`, l, c,
+            `The maximum length is ${LANGUAGE.maxIdentifierLength} characters`);
+        }
+        add('IDENTIFIER', 'IDENTIFIER', text, null, l, c);
+      }
+    }
+
+    // ---------- strings: "Cement" ----------
+    function scanString(l, c) {
+      advance(); // opening quote
+      let value = '';
+      let raw = '"';
+      while (true) {
+        const ch = peek();
+        if (ch === undefined || ch === '\n') {
+          error('Unterminated string: missing closing quote (")', l, c, 'A string must end on the same line it starts');
+          return;
+        }
+        if (ch === '"') {
+          raw += advance();
+          break;
+        }
+        if (ch === '\\') {
+          raw += advance();
+          const e = peek();
+          const map = { n: '\n', t: '\t', '"': '"', '\\': '\\' };
+          if (e !== undefined && map[e] !== undefined) {
+            raw += advance();
+            value += map[e];
+          } else {
+            error(`Invalid escape sequence '\\${e === undefined ? '' : e}' in string`, line, col - 1,
+              'Allowed escapes are \\" \\\\ \\n \\t');
+            if (e !== undefined && e !== '\n') raw += advance();
+          }
+          continue;
+        }
+        raw += advance();
+        value += ch;
+      }
+      add('CONSTANT', 'STR_LITERAL', raw, value, l, c);
+    }
+
+    // ---------- main loop ----------
+    while (!atEnd()) {
+      const ch = peek();
+      const l = line;
+      const c = col;
+
+      // whitespace
+      if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') { advance(); continue; }
+
+      // comments
+      if (ch === '/' && peek(1) === '/') {
+        while (!atEnd() && peek() !== '\n') advance();
+        continue;
+      }
+      if (ch === '/' && peek(1) === '*') {
+        advance(); advance();
+        let closed = false;
+        while (!atEnd()) {
+          if (peek() === '*' && peek(1) === '/') { advance(); advance(); closed = true; break; }
+          advance();
+        }
+        if (!closed) error("Unterminated comment: '/*' has no matching '*/'", l, c);
+        continue;
+      }
+
+      if (isDigit(ch)) { scanNumber(l, c); continue; }
+      if (isLetter(ch)) { scanWord(l, c); continue; }
+      if (ch === '"') { scanString(l, c); continue; }
+
+      if (ch === '_') {
+        let text = '';
+        while (isIdChar(peek())) text += advance();
+        error(`Invalid identifier '${text}'`, l, c, 'Names must start with a letter, not "_"');
+        continue;
+      }
+
+      // two-character operators
+      const two = ch + (peek(1) || '');
+      if (['==', '!=', '<=', '>='].includes(two)) {
+        advance(); advance();
+        add('OPERATOR', two, two, null, l, c);
+        continue;
+      }
+
+      // one-character operators
+      if ('+-*/%=<>'.includes(ch)) {
+        advance();
+        add('OPERATOR', ch, ch, null, l, c);
+        continue;
+      }
+
+      // separators
+      if ('(){},;'.includes(ch)) {
+        advance();
+        add('SEPARATOR', ch, ch, null, l, c);
+        continue;
+      }
+
+      // anything else is an error - give a helpful hint for common mistakes
+      advance();
+      const hints = {
+        '!': "Use NOT for 'not', or '!=' for 'not equal'",
+        '&': 'Use the word AND instead of & or &&',
+        '|': 'Use the word OR instead of | or ||',
+        "'": 'Strings use double quotes, e.g. "Cement"',
+        '[': 'PSXQL has no arrays',
+        ']': 'PSXQL has no arrays',
+        ':': 'Statements end with ;',
+        '.': 'A number cannot start with a dot, write 0.5 instead of .5'
+      };
+      if ((ch === '&' && peek() === '&') || (ch === '|' && peek() === '|')) advance();
+      error(`Unexpected character '${ch}'`, l, c, hints[ch] || 'This character is not part of PSXQL');
+    }
+
+    tokens.push(new Token('EOF', 'EOF', '', null, line, col));
+    return { tokens, errors };
+  }
+
+  P.Token = Token;
+  P.tokenize = tokenize;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - parser.js   (PHASE 2: SYNTAX ANALYSIS)
+ * --------------------------------------------------------------
+ * A hand-written RECURSIVE DESCENT parser. There is one function for
+ * each grammar rule (see language.js). The parser checks that the
+ * tokens follow the grammar and builds an Abstract Syntax Tree (AST).
+ *
+ * Error recovery ("panic mode"): when a syntax error is found, the
+ * error is recorded, the parser skips tokens until a safe point (the
+ * next ';' or the start of the next statement) and continues. This
+ * way several syntax errors can be reported in one compilation.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { CompileError, suggest } = P;
+
+  class ParseError extends Error {}
+
+  const STATEMENT_START = ['NUMBER', 'STRING', 'BOOL', 'PRINT', 'IF', 'WHILE', 'FIND', '{'];
+  const COMPARISON_OPS = ['==', '!=', '<', '>', '<=', '>='];
+  const MAX_ERRORS = 25;
+
+  function parse(tokens) {
+    let pos = 0;
+    const errors = [];
+
+    // ---------- helpers ----------
+    const peek = () => tokens[pos];
+    const previous = () => tokens[pos - 1];
+    const atEnd = () => peek().type === 'EOF';
+    const check = (type) => peek().type === type;
+    const advance = () => tokens[pos++];
+
+    function match(...types) {
+      if (types.includes(peek().type)) { pos++; return true; }
+      return false;
+    }
+
+    function node(kind, token, props) {
+      return Object.assign({ kind, line: token.line, col: token.col }, props);
+    }
+
+    function describe(tok) {
+      return tok.type === 'EOF' ? 'end of file' : `'${tok.lexeme}'`;
+    }
+
+    function fail(message, tok, hint) {
+      const t = tok || peek();
+      errors.push(new CompileError('Syntax', message, t.line, t.col, hint));
+      throw new ParseError(message);
+    }
+
+    function expect(type, what, hint) {
+      if (check(type)) return advance();
+      return fail(`Expected ${what} but found ${describe(peek())}`, peek(), hint);
+    }
+
+    // A missing ';' is reported at the END of the previous token,
+    // because that is where the programmer forgot it.
+    function expectSemicolon(after) {
+      if (check(';')) { advance(); return; }
+      const p = previous();
+      errors.push(new CompileError('Syntax', `Missing ';' after ${after}`,
+        p.line, p.col + p.lexeme.length, `Found ${describe(peek())} instead`));
+      throw new ParseError('missing ;');
+    }
+
+    // Skip tokens until we reach a point where parsing can safely restart.
+    function synchronize(startPos) {
+      if (pos === startPos) pos++;
+      while (!atEnd()) {
+        if (previous() && previous().type === ';') return;
+        if (STATEMENT_START.includes(peek().type) || check('}')) return;
+        pos++;
+      }
+    }
+
+    // ---------- program & statements ----------
+    function program() {
+      const body = [];
+      while (!atEnd() && errors.length < MAX_ERRORS) {
+        const stmt = statementSafe();
+        if (stmt) body.push(stmt);
+      }
+      return { kind: 'Program', line: 1, col: 1, body };
+    }
+
+    function statementSafe() {
+      const start = pos;
+      try {
+        return statement();
+      } catch (e) {
+        if (!(e instanceof ParseError)) throw e;
+        synchronize(start);
+        return null;
+      }
+    }
+
+    function statement() {
+      const t = peek();
+      switch (t.type) {
+        case 'NUMBER': case 'STRING': case 'BOOL': return declaration();
+        case 'PRINT': return printStatement();
+        case 'IF': return ifStatement();
+        case 'WHILE': return whileStatement();
+        case 'FIND': return findStatement();
+        case '{': return block();
+        case 'IDENTIFIER': return assignment();
+        case 'ELSE':
+          return fail("'ELSE' without a matching 'IF'", t);
+        case 'WHERE': case 'SORT': case 'LIMIT': case 'SHOW': case 'BY':
+          return fail(`'${t.lexeme}' can only be used inside a FIND query`, t,
+            'Start the query with: FIND stocks ...');
+        case '}':
+          return fail("Unexpected '}' (there is no open '{' to close)", t);
+        default:
+          return fail(`Unexpected ${describe(t)} at the start of a statement`, t,
+            'A statement starts with a type (number, string, bool), a variable name, PRINT, IF, WHILE, FIND or {');
+      }
+    }
+
+    // number price = 120.5;
+    function declaration() {
+      const typeTok = advance();
+      const nameTok = expect('IDENTIFIER', `a variable name after '${typeTok.lexeme}'`,
+        'Example: number price = 100;');
+      let init = null;
+      if (match('=')) {
+        init = expression();
+      } else if (!check(';')) {
+        fail(`Expected '=' or ';' after variable name '${nameTok.lexeme}' but found ${describe(peek())}`, peek());
+      }
+      expectSemicolon(`the declaration of '${nameTok.lexeme}'`);
+      return node('VarDecl', typeTok, { varType: typeTok.type.toLowerCase(), name: nameTok.lexeme, init });
+    }
+
+    // price = price * 2;
+    function assignment() {
+      const nameTok = advance();
+      if (check('(')) {
+        fail(`A function call cannot be used as a statement`, nameTok,
+          `Use its value instead, e.g. PRINT ${nameTok.lexeme}(...);`);
+      }
+      if (!match('=')) {
+        let hint = '';
+        const typo = suggest(nameTok.lexeme, ['number', 'string', 'bool', 'print', 'find', 'while']);
+        if (typo && check('IDENTIFIER')) hint = `Did you mean '${typo}'?`;
+        else if (check('==')) hint = "Use '=' to assign a value. '==' is only for comparing";
+        fail(`Expected '=' after '${nameTok.lexeme}' but found ${describe(peek())}`, peek(), hint);
+      }
+      const value = expression();
+      expectSemicolon(`the assignment to '${nameTok.lexeme}'`);
+      return node('Assign', nameTok, { name: nameTok.lexeme, value });
+    }
+
+    // PRINT "Total:", total;
+    function printStatement() {
+      const kw = advance();
+      const args = [expression()];
+      while (match(',')) args.push(expression());
+      expectSemicolon('PRINT');
+      return node('Print', kw, { args });
+    }
+
+    // IF (cond) { ... } ELSE IF (cond) { ... } ELSE { ... }
+    function ifStatement() {
+      const kw = advance();
+      expect('(', "'(' after IF", 'Example: IF (price > 100) { ... }');
+      const condition = expression();
+      expect(')', "')' after the IF condition");
+      const thenBranch = block();
+      let elseBranch = null;
+      if (match('ELSE')) {
+        elseBranch = check('IF') ? ifStatement() : block();
+      }
+      return node('If', kw, { condition, thenBranch, elseBranch });
+    }
+
+    // WHILE (cond) { ... }
+    function whileStatement() {
+      const kw = advance();
+      expect('(', "'(' after WHILE", 'Example: WHILE (i < 10) { ... }');
+      const condition = expression();
+      expect(')', "')' after the WHILE condition");
+      const body = block();
+      return node('While', kw, { condition, body });
+    }
+
+    // { statement* }
+    function block() {
+      const open = expect('{', "'{' to start a block", 'IF, ELSE and WHILE bodies must be inside { }');
+      const body = [];
+      while (!check('}') && !atEnd() && errors.length < MAX_ERRORS) {
+        const stmt = statementSafe();
+        if (stmt) body.push(stmt);
+      }
+      if (!check('}')) {
+        fail(`Missing '}' to close the block opened at line ${open.line}`, peek());
+      }
+      advance();
+      return node('Block', open, { body });
+    }
+
+    // FIND stocks WHERE ... SORT BY ... DESC LIMIT ... SHOW ...;
+    function findStatement() {
+      const kw = advance();
+      const ds = expect('IDENTIFIER', 'a dataset name after FIND', 'Example: FIND stocks WHERE pe < 10;');
+      let where = null;
+      let sort = null;
+      let limit = null;
+      let show = null;
+
+      if (match('WHERE')) where = expression();
+      if (match('SORT')) {
+        expect('BY', "'BY' after SORT", 'Example: SORT BY pe ASC');
+        const expr = expression();
+        let dir = 'ASC';
+        if (match('DESC')) dir = 'DESC';
+        else match('ASC');
+        sort = { expr, dir };
+      }
+      if (match('LIMIT')) limit = expression();
+      if (match('SHOW')) {
+        if (match('*')) {
+          show = '*';
+        } else {
+          show = [expression()];
+          while (match(',')) show.push(expression());
+        }
+      }
+
+      if (['WHERE', 'SORT', 'LIMIT', 'SHOW'].includes(peek().type)) {
+        fail(`'${peek().lexeme}' is in the wrong place or used twice`, peek(),
+          'The clause order is: FIND stocks WHERE ... SORT BY ... LIMIT ... SHOW ...;');
+      }
+      expectSemicolon('the FIND query');
+      return node('Find', kw, { dataset: ds.lexeme, datasetLine: ds.line, datasetCol: ds.col, where, sort, limit, show });
+    }
+
+    // ---------- expressions (lowest to highest precedence) ----------
+    function expression() { return orExpr(); }
+
+    function orExpr() {
+      let left = andExpr();
+      while (check('OR')) {
+        const op = advance();
+        left = node('Binary', op, { op: 'OR', left, right: andExpr() });
+      }
+      return left;
+    }
+
+    function andExpr() {
+      let left = notExpr();
+      while (check('AND')) {
+        const op = advance();
+        left = node('Binary', op, { op: 'AND', left, right: notExpr() });
+      }
+      return left;
+    }
+
+    function notExpr() {
+      if (check('NOT')) {
+        const op = advance();
+        return node('Unary', op, { op: 'NOT', operand: notExpr() });
+      }
+      return comparison();
+    }
+
+    function comparison() {
+      let left = additive();
+      if (COMPARISON_OPS.includes(peek().type)) {
+        const op = advance();
+        left = node('Binary', op, { op: op.type, left, right: additive() });
+        if (COMPARISON_OPS.includes(peek().type)) {
+          fail('Comparisons cannot be chained', peek(), 'Use AND, e.g. pe > 5 AND pe < 10');
+        }
+      }
+      return left;
+    }
+
+    function additive() {
+      let left = term();
+      while (check('+') || check('-')) {
+        const op = advance();
+        left = node('Binary', op, { op: op.type, left, right: term() });
+      }
+      return left;
+    }
+
+    function term() {
+      let left = unary();
+      while (check('*') || check('/') || check('%')) {
+        const op = advance();
+        left = node('Binary', op, { op: op.type, left, right: unary() });
+      }
+      return left;
+    }
+
+    function unary() {
+      if (check('-')) {
+        const op = advance();
+        return node('Unary', op, { op: '-', operand: unary() });
+      }
+      return primary();
+    }
+
+    function primary() {
+      const t = peek();
+      if (match('NUM_LITERAL')) return node('Literal', t, { valueType: 'number', value: t.value, raw: t.lexeme });
+      if (match('STR_LITERAL')) return node('Literal', t, { valueType: 'string', value: t.value, raw: t.lexeme });
+      if (match('BOOL_LITERAL')) return node('Literal', t, { valueType: 'bool', value: t.value, raw: t.lexeme });
+
+      if (match('IDENTIFIER')) {
+        if (match('(')) {
+          const args = [];
+          if (!check(')')) {
+            args.push(expression());
+            while (match(',')) args.push(expression());
+          }
+          expect(')', `')' to close the call to ${t.lexeme}()`);
+          return node('Call', t, { name: t.lexeme, args });
+        }
+        return node('Ident', t, { name: t.lexeme });
+      }
+
+      if (match('(')) {
+        const inner = expression();
+        expect(')', "')' to close '('", `The '(' was opened at line ${t.line}, column ${t.col}`);
+        inner.parens = true;
+        return inner;
+      }
+
+      if (check('=')) fail("Unexpected '='", t, "Use '==' to compare two values");
+      return fail(`Expected a value or expression but found ${describe(t)}`, t);
+    }
+
+    const ast = program();
+    return { ast, errors };
+  }
+
+  // ---------- turn an expression AST back into readable text ----------
+  const PRECEDENCE = { OR: 1, AND: 2, NOT: 3, '==': 4, '!=': 4, '<': 4, '>': 4, '<=': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6, '%': 6 };
+
+  function precOf(e) {
+    if (e.kind === 'Binary') return PRECEDENCE[e.op];
+    if (e.kind === 'Unary') return e.op === 'NOT' ? 3 : 7;
+    return 8;
+  }
+
+  function formatNumber(v) {
+    if (Number.isInteger(v)) return String(v);
+    return String(Math.round(v * 1e6) / 1e6);
+  }
+
+  function exprToString(e) {
+    if (!e) return '';
+    switch (e.kind) {
+      case 'Literal':
+        if (e.raw !== undefined) return e.raw;
+        if (e.valueType === 'string') return JSON.stringify(e.value);
+        if (e.valueType === 'number') return formatNumber(e.value);
+        return String(e.value);
+      case 'Ident': return e.name;
+      case 'Call': return `${e.name}(${e.args.map(exprToString).join(', ')})`;
+      case 'Unary': {
+        const inner = exprToString(e.operand);
+        const wrap = precOf(e.operand) < precOf(e);
+        const text = wrap ? `(${inner})` : inner;
+        return e.op === 'NOT' ? `NOT ${text}` : `-${text}`;
+      }
+      case 'Binary': {
+        const p = PRECEDENCE[e.op];
+        let l = exprToString(e.left);
+        let r = exprToString(e.right);
+        if (precOf(e.left) < p) l = `(${l})`;
+        if (precOf(e.right) <= p) r = `(${r})`;
+        return `${l} ${e.op} ${r}`;
+      }
+      default: return '?';
+    }
+  }
+
+  P.parse = parse;
+  P.exprToString = exprToString;
+  P.formatNumber = formatNumber;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - symbol-table.js
+ * --------------------------------------------------------------
+ * A scoped symbol table. Each block { } opens a new scope, so a
+ * variable declared inside a block is not visible outside it.
+ *
+ * Lookup searches from the innermost scope outwards. A name may be
+ * declared again in an inner scope (shadowing), but not twice in
+ * the same scope.
+ *
+ * Every symbol gets a unique "irName" used in the three-address code,
+ * so that two different variables called x become x and x_1.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+
+  class SymbolTable {
+    constructor() {
+      this.scopes = [];        // stack of active scopes
+      this.allSymbols = [];    // every symbol ever declared (for display)
+      this.scopeCounter = 0;
+      this.nameCount = {};
+      this.enterScope(1);
+    }
+
+    enterScope(line) {
+      const id = this.scopeCounter++;
+      this.scopes.push({
+        id,
+        label: id === 0 ? 'global' : `block #${id} (line ${line})`,
+        symbols: new Map()
+      });
+    }
+
+    exitScope() {
+      this.scopes.pop();
+    }
+
+    get currentScope() {
+      return this.scopes[this.scopes.length - 1];
+    }
+
+    get level() {
+      return this.scopes.length - 1;
+    }
+
+    /** Declare a new variable. Returns { symbol } or { existing } if it is a duplicate. */
+    declare(name, type, line, col) {
+      const scope = this.currentScope;
+      if (scope.symbols.has(name)) {
+        return { existing: scope.symbols.get(name) };
+      }
+      const count = this.nameCount[name] || 0;
+      this.nameCount[name] = count + 1;
+      const symbol = {
+        name,
+        type,
+        line,
+        col,
+        scope: scope.label,
+        level: this.level,
+        irName: count === 0 ? name : `${name}_${count}`,
+        initialized: false,
+        uses: 0,
+        assignments: 0
+      };
+      scope.symbols.set(name, symbol);
+      this.allSymbols.push(symbol);
+      return { symbol };
+    }
+
+    /** Find a variable, searching from the innermost scope outwards. */
+    lookup(name) {
+      for (let i = this.scopes.length - 1; i >= 0; i--) {
+        const s = this.scopes[i].symbols.get(name);
+        if (s) return s;
+      }
+      return null;
+    }
+
+    /** All names visible right now (for "did you mean" suggestions). */
+    visibleNames() {
+      const names = new Set();
+      for (const scope of this.scopes) {
+        for (const name of scope.symbols.keys()) names.add(name);
+      }
+      return [...names];
+    }
+  }
+
+  P.SymbolTable = SymbolTable;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - semantic.js   (PHASE 3: SEMANTIC ANALYSIS)
+ * --------------------------------------------------------------
+ * Walks the AST and checks the MEANING of the program:
+ *
+ *  - every variable is declared before use, and not declared twice
+ *    in the same scope
+ *  - types match (number / string / bool) in declarations,
+ *    assignments, operators and conditions
+ *  - stock fields (close, pe, ...) are only used inside FIND
+ *  - functions exist, get the right number and type of arguments,
+ *    and history functions (sma, change ...) are only used inside FIND
+ *  - FIND uses a known dataset, WHERE is a bool, LIMIT is a positive
+ *    whole number
+ *
+ * It also fills the symbol table and writes the type of every
+ * expression into the AST (node.type), which later phases use.
+ * Unused variables produce warnings.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { CompileError, CompileWarning, SymbolTable, LANGUAGE, suggest, exprToString } = P;
+
+  const DEFAULTS = { number: 0, string: '', bool: false };
+
+  function article(type) {
+    return type === 'error' ? 'an invalid' : 'a';
+  }
+
+  function analyze(ast) {
+    const table = new SymbolTable();
+    const errors = [];
+    const warnings = [];
+    let inQuery = false;
+
+    const fields = LANGUAGE.fields;
+    const functions = LANGUAGE.functions;
+
+    function error(node, message, hint) {
+      errors.push(new CompileError('Semantic', message, node.line, node.col, hint));
+    }
+
+    // ---------- statements ----------
+    function visitStatements(list) {
+      list.forEach(visitStatement);
+    }
+
+    function visitStatement(s) {
+      switch (s.kind) {
+        case 'VarDecl': return visitVarDecl(s);
+        case 'Assign': return visitAssign(s);
+        case 'Print': s.args.forEach(typeOf); return;
+        case 'If': return visitIf(s);
+        case 'While': return visitWhile(s);
+        case 'Block':
+          table.enterScope(s.line);
+          visitStatements(s.body);
+          table.exitScope();
+          return;
+        case 'Find': return visitFind(s);
+        default: return;
+      }
+    }
+
+    function visitVarDecl(s) {
+      if (fields[s.name] !== undefined) {
+        error(s, `'${s.name}' is a stock field name and cannot be used as a variable name`,
+          `Choose another name, e.g. my_${s.name}`);
+      } else if (functions[s.name]) {
+        error(s, `'${s.name}' is a built-in function name and cannot be used as a variable name`);
+      } else if (LANGUAGE.datasets.includes(s.name)) {
+        error(s, `'${s.name}' is the dataset name and cannot be used as a variable name`);
+      }
+
+      // Check the initial value BEFORE declaring, so "number x = x + 1;" is an error.
+      if (s.init) {
+        const t = typeOf(s.init);
+        if (t !== 'error' && t !== s.varType) {
+          error(s.init, `Type mismatch: cannot assign ${article(t)} ${t} value to ${s.varType} variable '${s.name}'`,
+            hintForConversion(t, s.varType));
+        }
+      }
+
+      const result = table.declare(s.name, s.varType, s.line, s.col);
+      if (result.existing) {
+        error(s, `Variable '${s.name}' is already declared in this scope (at line ${result.existing.line})`,
+          `To change its value, write: ${s.name} = ...;`);
+        s.symbol = result.existing;
+        return;
+      }
+      s.symbol = result.symbol;
+      s.symbol.initialized = true; // un-initialised variables get a default value
+      s.defaultValue = DEFAULTS[s.varType];
+      if (s.init) s.symbol.assignments++;
+    }
+
+    function visitAssign(s) {
+      const valueType = typeOf(s.value);
+      const symbol = table.lookup(s.name);
+      if (!symbol) {
+        if (fields[s.name] !== undefined) {
+          error(s, `Cannot assign to stock field '${s.name}' (fields are read-only)`);
+        } else {
+          undeclaredError(s, s.name);
+        }
+        return;
+      }
+      s.symbol = symbol;
+      symbol.assignments++;
+      if (valueType !== 'error' && valueType !== symbol.type) {
+        error(s.value, `Type mismatch: cannot assign ${article(valueType)} ${valueType} value to ${symbol.type} variable '${s.name}'`,
+          hintForConversion(valueType, symbol.type));
+      }
+    }
+
+    function visitIf(s) {
+      checkCondition(s.condition, 'IF');
+      visitStatement(s.thenBranch);
+      if (s.elseBranch) visitStatement(s.elseBranch);
+    }
+
+    function visitWhile(s) {
+      checkCondition(s.condition, 'WHILE');
+      visitStatement(s.body);
+    }
+
+    function checkCondition(cond, where) {
+      const t = typeOf(cond);
+      if (t !== 'error' && t !== 'bool') {
+        error(cond, `${where} condition must be a bool (true/false), but it is ${article(t)} ${t}`,
+          t === 'number' ? 'Use a comparison, e.g. x > 0' : 'Use a comparison, e.g. name == "LUCK"');
+      }
+    }
+
+    function visitFind(s) {
+      if (!LANGUAGE.datasets.includes(s.dataset)) {
+        const guess = suggest(s.dataset, LANGUAGE.datasets);
+        errors.push(new CompileError('Semantic', `Unknown dataset '${s.dataset}'`, s.datasetLine, s.datasetCol,
+          guess ? `Did you mean '${guess}'?` : `Available datasets: ${LANGUAGE.datasets.join(', ')}`));
+      }
+
+      inQuery = true;
+      if (s.where) {
+        const t = typeOf(s.where);
+        if (t !== 'error' && t !== 'bool') {
+          error(s.where, `WHERE condition must be a bool (true/false), but it is ${article(t)} ${t}`,
+            'Use a comparison, e.g. WHERE pe < 10');
+        }
+      }
+      if (s.sort) typeOf(s.sort.expr);
+      if (Array.isArray(s.show)) s.show.forEach(typeOf);
+      inQuery = false;
+
+      // Column headings of the result table (taken from the source text)
+      if (s.show === '*') s.columns = Object.keys(fields);
+      else if (Array.isArray(s.show)) s.columns = s.show.map(exprToString);
+      else s.columns = LANGUAGE.defaultShowColumns.slice();
+
+      // LIMIT is evaluated once, outside the row loop, so fields are not allowed
+      if (s.limit) {
+        const t = typeOf(s.limit);
+        if (t !== 'error' && t !== 'number') {
+          error(s.limit, `LIMIT must be a number, but it is ${article(t)} ${t}`);
+        } else if (s.limit.kind === 'Literal' && (s.limit.value <= 0 || !Number.isInteger(s.limit.value))) {
+          error(s.limit, `LIMIT must be a positive whole number, but it is ${exprToString(s.limit)}`);
+        }
+      }
+    }
+
+    // ---------- expressions: returns 'number' | 'string' | 'bool' | 'error' ----------
+    function typeOf(e) {
+      e.type = computeType(e);
+      return e.type;
+    }
+
+    function computeType(e) {
+      switch (e.kind) {
+        case 'Literal': return e.valueType;
+        case 'Ident': return identType(e);
+        case 'Unary': return unaryType(e);
+        case 'Binary': return binaryType(e);
+        case 'Call': return callType(e);
+        default: return 'error';
+      }
+    }
+
+    function identType(e) {
+      if (fields[e.name] !== undefined) {
+        if (inQuery) {
+          e.isField = true;
+          return fields[e.name];
+        }
+        error(e, `'${e.name}' is a stock field and can only be used inside a FIND query`,
+          `Example: FIND stocks WHERE ${e.name} > 0 SHOW symbol, ${e.name};`);
+        return 'error';
+      }
+      const symbol = table.lookup(e.name);
+      if (!symbol) {
+        undeclaredError(e, e.name);
+        return 'error';
+      }
+      symbol.uses++;
+      e.symbol = symbol;
+      return symbol.type;
+    }
+
+    function unaryType(e) {
+      const t = typeOf(e.operand);
+      if (t === 'error') return 'error';
+      if (e.op === '-') {
+        if (t !== 'number') { error(e, `Operator '-' needs a number, but got ${article(t)} ${t}`); return 'error'; }
+        return 'number';
+      }
+      if (t !== 'bool') { error(e, `NOT needs a bool value, but got ${article(t)} ${t}`); return 'error'; }
+      return 'bool';
+    }
+
+    function binaryType(e) {
+      const lt = typeOf(e.left);
+      const rt = typeOf(e.right);
+      if (lt === 'error' || rt === 'error') return 'error';
+      const op = e.op;
+
+      if (op === '+') {
+        if (lt === 'number' && rt === 'number') return 'number';
+        if (lt === 'string' || rt === 'string') return 'string'; // text joining
+        error(e, `Operator '+' cannot be used with ${lt} and ${rt}`, 'Use + to add numbers or to join text');
+        return 'error';
+      }
+      if (['-', '*', '/', '%'].includes(op)) {
+        if (lt === 'number' && rt === 'number') return 'number';
+        error(e, `Operator '${op}' cannot be used with ${lt} and ${rt}`, 'Arithmetic only works on numbers');
+        return 'error';
+      }
+      if (['<', '>', '<=', '>='].includes(op)) {
+        if (lt === 'number' && rt === 'number') return 'bool';
+        error(e, `Operator '${op}' can only compare numbers, but got ${lt} and ${rt}`,
+          lt === 'string' || rt === 'string' ? "To compare text, use '==' or '!='" : '');
+        return 'error';
+      }
+      if (op === '==' || op === '!=') {
+        if (lt === rt) return 'bool';
+        error(e, `Cannot compare ${article(lt)} ${lt} with ${article(rt)} ${rt} using '${op}'`,
+          'Both sides of a comparison must have the same type');
+        return 'error';
+      }
+      if (op === 'AND' || op === 'OR') {
+        if (lt === 'bool' && rt === 'bool') return 'bool';
+        error(e, `'${op}' needs bool values on both sides, but got ${lt} and ${rt}`,
+          'Each side should be a comparison, e.g. pe < 10 AND volume > 1M');
+        return 'error';
+      }
+      return 'error';
+    }
+
+    function callType(e) {
+      const f = functions[e.name];
+      if (!f) {
+        if (table.lookup(e.name)) {
+          error(e, `'${e.name}' is a variable, not a function`);
+        } else {
+          const guess = suggest(e.name, Object.keys(functions));
+          const wantsAverage = suggest(e.name, ['average', 'avg', 'mean']);
+          error(e, `Unknown function '${e.name}()'`,
+            guess ? `Did you mean '${guess}()'?`
+              : wantsAverage ? 'For an average price use sma(close, n)'
+                : `Available functions: ${Object.keys(functions).join(', ')}`);
+        }
+        e.args.forEach(typeOf);
+        return 'error';
+      }
+
+      let ok = true;
+      if (f.rowOnly && !inQuery) {
+        error(e, `Function '${e.name}()' works on price history, so it can only be used inside a FIND query`,
+          `Example: FIND stocks WHERE close > ${e.name}(close, 20);`);
+        ok = false;
+      }
+      if (e.args.length < f.min || e.args.length > f.max) {
+        const expected = f.min === f.max ? `${f.min}` : `${f.min} or ${f.max}`;
+        error(e, `Function '${e.name}()' needs ${expected} argument(s), but got ${e.args.length}`, f.description);
+        e.args.forEach((a) => { if (!(a.kind === 'Ident' && LANGUAGE.seriesFields.includes(a.name))) typeOf(a); });
+        return 'error';
+      }
+
+      e.args.forEach((arg, idx) => {
+        const want = f.params[idx];
+        if (want === 'series') {
+          if (arg.kind === 'Ident' && LANGUAGE.seriesFields.includes(arg.name)) {
+            arg.isSeries = true;
+            arg.type = 'series';
+          } else {
+            error(arg, `The first argument of ${e.name}() must be a price series (${LANGUAGE.seriesFields.join(', ')}), but got '${exprToString(arg)}'`,
+              f.description);
+            ok = false;
+          }
+          return;
+        }
+        const t = typeOf(arg);
+        if (t !== 'error' && t !== 'number') {
+          error(arg, `Argument ${idx + 1} of ${e.name}() must be a number, but got ${article(t)} ${t}`, f.description);
+          ok = false;
+        } else if (f.maxPeriod && arg.kind === 'Literal') {
+          if (!Number.isInteger(arg.value) || arg.value < 1 || arg.value > f.maxPeriod) {
+            error(arg, `${e.name}() period must be a whole number from 1 to ${f.maxPeriod} days, but got ${exprToString(arg)}`,
+              `The dataset has ${LANGUAGE.historyDays} days of price history`);
+            ok = false;
+          }
+        }
+      });
+      return ok ? f.returns : 'error';
+    }
+
+    function undeclaredError(node, name) {
+      const candidates = table.visibleNames();
+      if (inQuery) candidates.push(...Object.keys(fields));
+      let guess = suggest(name, candidates);
+      if (!guess && inQuery) {
+        guess = Object.keys(fields).find((f) => f.startsWith(name.toLowerCase())) || null;
+      }
+      let hint = guess ? `Did you mean '${guess}'?` : `Declare it first, e.g. number ${name} = 0;`;
+      if (!inQuery && !guess) {
+        const fieldGuess = suggest(name, Object.keys(fields));
+        if (fieldGuess) hint = `'${fieldGuess}' is a stock field - fields can only be used inside FIND`;
+      }
+      error(node, `Variable '${name}' is not declared`, hint);
+    }
+
+    function hintForConversion(from, to) {
+      if (from === 'string' && to === 'number') return 'Remove the quotes to write a number, e.g. 100 instead of "100"';
+      if (from === 'number' && to === 'string') return 'Put text inside double quotes, e.g. "100"';
+      if (to === 'bool') return 'A bool can only hold true, false or a comparison';
+      return '';
+    }
+
+    // ---------- run ----------
+    visitStatements(ast.body);
+
+    for (const s of table.allSymbols) {
+      if (s.uses === 0) {
+        warnings.push(new CompileWarning('Semantic', `Variable '${s.name}' is declared but never used`, s.line, s.col));
+      }
+    }
+
+    return { ast, errors, warnings, symbols: table.allSymbols };
+  }
+
+  P.analyze = analyze;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - optimizer.js   (PHASE 4: CODE OPTIMIZATION)
+ * --------------------------------------------------------------
+ * Machine-independent optimizations done on the AST before
+ * intermediate code is generated:
+ *
+ *  1. Constant folding        2 * 5M          ->  10000000
+ *  2. Algebraic simplification x * 1, x + 0    ->  x
+ *  3. Boolean simplification  true AND c      ->  c
+ *  4. Dead code elimination   IF (false) {...} is removed
+ *  5. Useless filter removal  WHERE true      ->  (no filter)
+ *
+ * Division by a constant zero is detected here as an error.
+ * Every change is written to a log so it can be shown in the UI.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { CompileError, CompileWarning, exprToString } = P;
+
+  // Copy the AST so the original (shown in the parse tree) is not changed.
+  // Symbol objects are shared, not copied.
+  function clone(n) {
+    if (Array.isArray(n)) return n.map(clone);
+    if (n && typeof n === 'object') {
+      const out = {};
+      for (const k of Object.keys(n)) out[k] = k === 'symbol' ? n[k] : clone(n[k]);
+      return out;
+    }
+    return n;
+  }
+
+  const isLit = (e) => e && e.kind === 'Literal';
+  const isNum = (e, v) => isLit(e) && e.valueType === 'number' && e.value === v;
+  const isBool = (e, v) => isLit(e) && e.valueType === 'bool' && e.value === v;
+
+  function literal(from, valueType, value) {
+    return { kind: 'Literal', line: from.line, col: from.col, valueType, value, type: valueType };
+  }
+
+  function optimize(inputAst) {
+    const ast = clone(inputAst);
+    const log = [];
+    const errors = [];
+    const warnings = [];
+
+    function record(node, rule, before, after) {
+      log.push({ line: node.line, rule, before, after });
+    }
+
+    function textOf(v) {
+      return exprToString(literal({}, typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'string', v));
+    }
+
+    // ---------- expressions ----------
+    function fold(e) {
+      if (!e) return e;
+      switch (e.kind) {
+        case 'Binary': return foldBinary(e);
+        case 'Unary': return foldUnary(e);
+        case 'Call': return foldCall(e);
+        default: return e;
+      }
+    }
+
+    function foldBinary(e) {
+      const before = exprToString(e);
+      e.left = fold(e.left);
+      e.right = fold(e.right);
+      const { left: l, right: r, op } = e;
+
+      // dividing by a constant 0 is always wrong
+      if ((op === '/' || op === '%') && isNum(r, 0)) {
+        errors.push(new CompileError('Optimization', `Division by zero in '${before}' (the divisor is always 0)`, e.line, e.col,
+          'Dividing by zero is not allowed'));
+        return e;
+      }
+
+      // 1. both sides are constants -> compute now
+      if (isLit(l) && isLit(r)) {
+        const value = compute(op, l.value, r.value);
+        const result = literal(e, e.type, value);
+        record(e, 'Constant folding', before, exprToString(result));
+        return result;
+      }
+
+      // 2. algebraic simplification (numbers only)
+      if (e.type === 'number') {
+        if ((op === '*' && isNum(r, 1)) || (op === '/' && isNum(r, 1)) || ((op === '+' || op === '-') && isNum(r, 0))) {
+          record(e, 'Algebraic simplification', before, exprToString(l));
+          return l;
+        }
+        if ((op === '*' && isNum(l, 1)) || (op === '+' && isNum(l, 0))) {
+          record(e, 'Algebraic simplification', before, exprToString(r));
+          return r;
+        }
+        if (op === '*' && (isNum(l, 0) || isNum(r, 0))) {
+          record(e, 'Algebraic simplification', before, '0');
+          return literal(e, 'number', 0);
+        }
+      }
+
+      // 3. boolean simplification
+      if (op === 'AND') {
+        if (isBool(l, true)) { record(e, 'Boolean simplification', before, exprToString(r)); return r; }
+        if (isBool(r, true)) { record(e, 'Boolean simplification', before, exprToString(l)); return l; }
+        if (isBool(l, false) || isBool(r, false)) { record(e, 'Boolean simplification', before, 'false'); return literal(e, 'bool', false); }
+      }
+      if (op === 'OR') {
+        if (isBool(l, false)) { record(e, 'Boolean simplification', before, exprToString(r)); return r; }
+        if (isBool(r, false)) { record(e, 'Boolean simplification', before, exprToString(l)); return l; }
+        if (isBool(l, true) || isBool(r, true)) { record(e, 'Boolean simplification', before, 'true'); return literal(e, 'bool', true); }
+      }
+      return e;
+    }
+
+    function foldUnary(e) {
+      const before = exprToString(e);
+      e.operand = fold(e.operand);
+      if (isLit(e.operand)) {
+        const value = e.op === '-' ? -e.operand.value : !e.operand.value;
+        const result = literal(e, e.type, value);
+        record(e, 'Constant folding', before, exprToString(result));
+        return result;
+      }
+      return e;
+    }
+
+    function foldCall(e) {
+      const before = exprToString(e);
+      e.args = e.args.map((a) => (a.isSeries ? a : fold(a)));
+      if ((e.name === 'abs' || e.name === 'round') && e.args.every(isLit)) {
+        const x = e.args[0].value;
+        const d = e.args[1] ? e.args[1].value : 0;
+        const value = e.name === 'abs' ? Math.abs(x) : Math.round(x * Math.pow(10, d)) / Math.pow(10, d);
+        const result = literal(e, 'number', value);
+        record(e, 'Constant folding', before, exprToString(result));
+        return result;
+      }
+      return e;
+    }
+
+    function compute(op, a, b) {
+      switch (op) {
+        case '+': return typeof a === 'string' || typeof b === 'string' ? valueToText(a) + valueToText(b) : a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return a / b;
+        case '%': return a % b;
+        case '<': return a < b;
+        case '>': return a > b;
+        case '<=': return a <= b;
+        case '>=': return a >= b;
+        case '==': return a === b;
+        case '!=': return a !== b;
+        case 'AND': return a && b;
+        case 'OR': return a || b;
+        default: return a;
+      }
+    }
+
+    function valueToText(v) {
+      return typeof v === 'number' ? P.formatNumber(v) : String(v);
+    }
+
+    // ---------- statements ----------
+    function optStatements(list) {
+      const out = [];
+      for (const s of list) {
+        const r = optStatement(s);
+        if (r === null) continue;
+        if (Array.isArray(r)) out.push(...r); else out.push(r);
+      }
+      return out;
+    }
+
+    function optStatement(s) {
+      switch (s.kind) {
+        case 'VarDecl':
+          s.init = fold(s.init);
+          return s;
+        case 'Assign':
+          s.value = fold(s.value);
+          return s;
+        case 'Print':
+          s.args = s.args.map(fold);
+          return s;
+        case 'Block':
+          s.body = optStatements(s.body);
+          return s;
+        case 'If': {
+          s.condition = fold(s.condition);
+          s.thenBranch = optStatement(s.thenBranch);
+          if (s.elseBranch) s.elseBranch = optStatement(s.elseBranch);
+          if (isLit(s.condition)) {
+            const shape = s.elseBranch ? '{ A } ELSE { B }' : '{ A }';
+            if (s.condition.value) {
+              record(s, 'Dead code elimination', `IF (true) ${shape}`, s.elseBranch ? 'A (ELSE branch removed)' : 'A (condition test removed)');
+              return s.thenBranch;
+            }
+            record(s, 'Dead code elimination', `IF (false) ${shape}`, s.elseBranch ? 'B (IF branch removed)' : '(whole IF removed)');
+            return s.elseBranch || null;
+          }
+          return s;
+        }
+        case 'While':
+          s.condition = fold(s.condition);
+          s.body = optStatement(s.body);
+          if (isBool(s.condition, false)) {
+            record(s, 'Dead code elimination', 'WHILE (false) { ... }', '(loop removed - it never runs)');
+            return null;
+          }
+          if (isBool(s.condition, true)) {
+            warnings.push(new CompileWarning('Optimization', 'WHILE (true) never stops - the program will hit the step limit', s.line, s.col));
+          }
+          return s;
+        case 'Find': {
+          if (s.where) {
+            s.where = fold(s.where);
+            if (isBool(s.where, true)) {
+              record(s, 'Useless filter removal', 'WHERE true', '(no filter)');
+              s.where = null;
+            } else if (isBool(s.where, false)) {
+              warnings.push(new CompileWarning('Optimization', 'WHERE condition is always false - this query will return no stocks', s.line, s.col));
+            }
+          }
+          if (s.sort) s.sort.expr = fold(s.sort.expr);
+          if (s.limit) s.limit = fold(s.limit);
+          if (Array.isArray(s.show)) s.show = s.show.map(fold);
+          return s;
+        }
+        default:
+          return s;
+      }
+    }
+
+    ast.body = optStatements(ast.body);
+    return { ast, log, errors, warnings };
+  }
+
+  P.optimize = optimize;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - icg.js   (PHASE 5: INTERMEDIATE CODE GENERATION)
+ * --------------------------------------------------------------
+ * Turns the (optimized) AST into THREE-ADDRESS CODE (TAC).
+ * Each instruction has at most one operator and three addresses,
+ * and is stored as a QUADRUPLE: (op, arg1, arg2, result).
+ *
+ *   t1 = pe < 10              ( <, pe, 10, t1 )
+ *   ifFalse t1 goto L2        ( ifFalse, t1, -, L2 )
+ *
+ * t1, t2 ... are compiler-made temporaries; L1, L2 ... are labels.
+ * AND / OR use short-circuit jumps.
+ * A FIND query becomes an explicit loop over the stock rows:
+ *
+ *   t1 = load stocks          load the table
+ *   t2 = len t1               number of rows
+ *   t3 = 0                    row index
+ *   t4 = newlist              result list
+ * L1: ...                     loop start: test t3 < t2
+ *   t6 = t1[t3]               current row
+ *   ...WHERE test, ifFalse ... goto L2
+ *   ...build a result record, append it
+ * L2: t3 = t3 + 1; goto L1
+ * L3: sort / limit / display
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { LANGUAGE } = P;
+
+  // ---------- operand constructors ----------
+  const Const = (v, t) => ({ k: 'const', v, t });
+  const Name = (v) => ({ k: 'name', v });           // a field / dataset / function name
+
+  function generate(ast) {
+    const quads = [];
+    let tempCount = 0;
+    let labelCount = 0;
+    let row = null;          // operand holding the current stock row (inside FIND)
+
+    const newTemp = () => ({ k: 'temp', name: `t${++tempCount}` });
+    const newLabel = () => ({ k: 'label', name: `L${++labelCount}` });
+    const Var = (symbol) => ({ k: 'var', name: symbol.irName });
+
+    function emit(op, arg1, arg2, result, line, extra) {
+      quads.push(Object.assign({ op, arg1: arg1 || null, arg2: arg2 || null, result: result || null, line: line || 0 }, extra || {}));
+    }
+
+    // ---------- expressions: return the operand that holds the value ----------
+    function genExpr(e) {
+      switch (e.kind) {
+        case 'Literal':
+          return Const(e.value, e.valueType);
+
+        case 'Ident': {
+          if (e.isField) {
+            const t = newTemp();
+            emit('getfield', row, Name(e.name), t, e.line);
+            return t;
+          }
+          return Var(e.symbol);
+        }
+
+        case 'Unary': {
+          const a = genExpr(e.operand);
+          const t = newTemp();
+          emit(e.op === '-' ? 'neg' : 'not', a, null, t, e.line);
+          return t;
+        }
+
+        case 'Binary': {
+          if (e.op === 'AND' || e.op === 'OR') {
+            // short-circuit: the right side is only evaluated when needed
+            const a = genExpr(e.left);
+            const t = newTemp();
+            const end = newLabel();
+            emit('assign', a, null, t, e.line);
+            emit(e.op === 'AND' ? 'ifFalse' : 'ifTrue', t, null, end, e.line);
+            const b = genExpr(e.right);
+            emit('assign', b, null, t, e.line);
+            emit('label', null, null, end, e.line);
+            return t;
+          }
+          const a = genExpr(e.left);
+          const b = genExpr(e.right);
+          const t = newTemp();
+          emit(e.op, a, b, t, e.line);
+          return t;
+        }
+
+        case 'Call': {
+          const fn = LANGUAGE.functions[e.name];
+          const args = e.args.map((a) => (a.isSeries ? Name(a.name) : genExpr(a)));
+          if (fn.rowOnly) args.unshift(row);
+          args.forEach((a) => emit('param', a, null, null, e.line));
+          const t = newTemp();
+          emit('call', Name(e.name), Const(args.length, 'number'), t, e.line);
+          return t;
+        }
+
+        default:
+          throw new Error(`ICG: unknown expression ${e.kind}`);
+      }
+    }
+
+    // ---------- statements ----------
+    function genStatement(s) {
+      switch (s.kind) {
+        case 'VarDecl': {
+          const v = s.init ? genExpr(s.init) : Const(s.defaultValue, s.varType);
+          emit('assign', v, null, Var(s.symbol), s.line);
+          return;
+        }
+        case 'Assign': {
+          const v = genExpr(s.value);
+          emit('assign', v, null, Var(s.symbol), s.line);
+          return;
+        }
+        case 'Print': {
+          const args = s.args.map(genExpr);
+          args.forEach((a) => emit('param', a, null, null, s.line));
+          emit('call', Name('print'), Const(args.length, 'number'), null, s.line);
+          return;
+        }
+        case 'Block':
+          s.body.forEach(genStatement);
+          return;
+        case 'If': {
+          const c = genExpr(s.condition);
+          const elseLabel = newLabel();
+          emit('ifFalse', c, null, elseLabel, s.line);
+          genStatement(s.thenBranch);
+          if (s.elseBranch) {
+            const endLabel = newLabel();
+            emit('goto', null, null, endLabel, s.line);
+            emit('label', null, null, elseLabel, s.line);
+            genStatement(s.elseBranch);
+            emit('label', null, null, endLabel, s.line);
+          } else {
+            emit('label', null, null, elseLabel, s.line);
+          }
+          return;
+        }
+        case 'While': {
+          const start = newLabel();
+          const end = newLabel();
+          emit('label', null, null, start, s.line);
+          const c = genExpr(s.condition);
+          emit('ifFalse', c, null, end, s.line);
+          genStatement(s.body);
+          emit('goto', null, null, start, s.line);
+          emit('label', null, null, end, s.line);
+          return;
+        }
+        case 'Find':
+          return genFind(s);
+        default:
+          throw new Error(`ICG: unknown statement ${s.kind}`);
+      }
+    }
+
+    function genFind(s) {
+      const L = s.line;
+      const table = newTemp();
+      const count = newTemp();
+      const index = newTemp();
+      const list = newTemp();
+      const loop = newLabel();
+      const next = newLabel();
+      const end = newLabel();
+
+      emit('load', Name(s.dataset), null, table, L);
+      emit('len', table, null, count, L);
+      emit('assign', Const(0, 'number'), null, index, L);
+      emit('newlist', null, null, list, L);
+
+      emit('label', null, null, loop, L);
+      const test = newTemp();
+      emit('<', index, count, test, L);
+      emit('ifFalse', test, null, end, L);
+
+      row = newTemp();
+      emit('getrow', table, index, row, L);
+
+      if (s.where) {
+        const w = genExpr(s.where);
+        emit('ifFalse', w, null, next, s.where.line);
+      }
+
+      const record = newTemp();
+      if (s.show === '*') {
+        emit('copy', row, null, record, L);
+      } else {
+        emit('newrec', null, null, record, L);
+        const exprs = Array.isArray(s.show)
+          ? s.show
+          : LANGUAGE.defaultShowColumns.map((f) => ({ kind: 'Ident', name: f, isField: true, line: L }));
+        exprs.forEach((e, i) => {
+          const v = genExpr(e);
+          emit('setfield', v, Name(s.columns[i]), record, L);
+        });
+      }
+      if (s.sort) {
+        const k = genExpr(s.sort.expr);
+        emit('setfield', k, Name('__sortkey'), record, L);
+      }
+      emit('append', list, record, null, L);
+
+      emit('label', null, null, next, L);
+      emit('+', index, Const(1, 'number'), index, L);
+      emit('goto', null, null, loop, L);
+      emit('label', null, null, end, L);
+      row = null;
+
+      if (s.sort) emit('sort', list, Name(s.sort.dir), null, L);
+      if (s.limit) {
+        const n = genExpr(s.limit);
+        emit('limit', list, n, null, L);
+      }
+      emit('display', list, null, null, L, { columns: s.columns });
+    }
+
+    ast.body.forEach(genStatement);
+    emit('halt', null, null, null, 0);
+    return { quads, tempCount, labelCount };
+  }
+
+  // ---------- printing ----------
+  function fmt(o) {
+    if (!o) return '';
+    switch (o.k) {
+      case 'const':
+        if (o.t === 'string') return JSON.stringify(o.v);
+        if (o.t === 'number') return P.formatNumber(o.v);
+        return String(o.v);
+      case 'name': return o.v;
+      default: return o.name;
+    }
+  }
+
+  /** One quadruple as a line of three-address code. */
+  function toTAC(q) {
+    const a1 = fmt(q.arg1);
+    const a2 = fmt(q.arg2);
+    const r = fmt(q.result);
+    switch (q.op) {
+      case 'assign': return `${r} = ${a1}`;
+      case 'neg': return `${r} = - ${a1}`;
+      case 'not': return `${r} = not ${a1}`;
+      case 'label': return `${r}:`;
+      case 'goto': return `goto ${r}`;
+      case 'ifFalse': return `ifFalse ${a1} goto ${r}`;
+      case 'ifTrue': return `if ${a1} goto ${r}`;
+      case 'param': return `param ${a1}`;
+      case 'call': return q.result ? `${r} = call ${a1}, ${a2}` : `call ${a1}, ${a2}`;
+      case 'load': return `${r} = load ${a1}`;
+      case 'len': return `${r} = len ${a1}`;
+      case 'newlist': return `${r} = newlist`;
+      case 'newrec': return `${r} = newrecord`;
+      case 'copy': return `${r} = copy ${a1}`;
+      case 'getrow': return `${r} = ${a1}[${a2}]`;
+      case 'getfield': return `${r} = ${a1}.${a2}`;
+      case 'setfield': return `${r}.${a2} = ${a1}`;
+      case 'append': return `append ${a1}, ${a2}`;
+      case 'sort': return `sort ${a1} by __sortkey ${a2}`;
+      case 'limit': return `limit ${a1}, ${a2}`;
+      case 'display': return `display ${a1}`;
+      case 'halt': return 'halt';
+      default: return `${r} = ${a1} ${q.op} ${a2}`;
+    }
+  }
+
+  /** The whole program as numbered TAC text. */
+  function listing(quads) {
+    return quads.map((q, i) => {
+      const num = String(i).padStart(3, ' ');
+      return q.op === 'label' ? `${num}  ${toTAC(q)}` : `${num}      ${toTAC(q)}`;
+    }).join('\n');
+  }
+
+  /** Quadruple table rows: [op, arg1, arg2, result] */
+  function quadrupleRows(quads) {
+    return quads.map((q) => [q.op, fmt(q.arg1), fmt(q.arg2), fmt(q.result)]);
+  }
+
+  P.generateTAC = generate;
+  P.tacLine = toTAC;
+  P.tacListing = listing;
+  P.quadrupleRows = quadrupleRows;
+  P.formatOperand = fmt;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - vm.js   (PHASE 6: EXECUTION)
+ * --------------------------------------------------------------
+ * A small virtual machine that runs the three-address code
+ * produced by icg.js, one quadruple at a time. Running the TAC
+ * (instead of the AST) proves that the generated intermediate
+ * code is correct.
+ *
+ * Runtime errors (division by zero, endless loops, bad LIMIT ...)
+ * are reported with the source line number.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const { CompileError, LANGUAGE } = P;
+
+  const MAX_STEPS = 2000000;
+
+  class RuntimeError extends Error {
+    constructor(message, line, hint) {
+      super(message);
+      this.line = line;
+      this.hint = hint;
+    }
+  }
+
+  function valueToText(v) {
+    if (typeof v === 'number') return P.formatNumber(Math.round(v * 10000) / 10000);
+    return String(v);
+  }
+
+  // ---------- built-in functions ----------
+  function series(row, field, n, fname, line) {
+    const fn = LANGUAGE.functions[fname];
+    if (!Number.isInteger(n) || n < 1 || n > fn.maxPeriod) {
+      throw new RuntimeError(`${fname}() period must be a whole number from 1 to ${fn.maxPeriod}, but it is ${valueToText(n)}`, line);
+    }
+    return row.history[field];
+  }
+
+  const BUILTINS = {
+    abs: (line, x) => Math.abs(x),
+    round: (line, x, d = 0) => Math.round(x * Math.pow(10, d)) / Math.pow(10, d),
+    sma: (line, row, field, n) => {
+      const h = series(row, field, n, 'sma', line).slice(-n);
+      return h.reduce((s, v) => s + v, 0) / h.length;
+    },
+    change: (line, row, field, n) => {
+      const h = series(row, field, n, 'change', line);
+      const last = h[h.length - 1];
+      const before = h[h.length - 1 - n];
+      return ((last - before) / before) * 100;
+    },
+    max: (line, row, field, n) => Math.max(...series(row, field, n, 'max', line).slice(-n)),
+    min: (line, row, field, n) => Math.min(...series(row, field, n, 'min', line).slice(-n))
+  };
+
+  function execute(quads, data) {
+    const vars = new Map();
+    const temps = new Map();
+    const labels = {};
+    const params = [];
+    const output = [];
+    quads.forEach((q, i) => { if (q.op === 'label') labels[q.result.name] = i; });
+
+    function get(o) {
+      switch (o.k) {
+        case 'const': return o.v;
+        case 'name': return o.v;
+        case 'var': return vars.get(o.name);
+        case 'temp': return temps.get(o.name);
+        default: return undefined;
+      }
+    }
+
+    function set(o, v) {
+      (o.k === 'var' ? vars : temps).set(o.name, v);
+    }
+
+    function arith(op, a, b, line) {
+      switch (op) {
+        case '+':
+          if (typeof a === 'string' || typeof b === 'string') return valueToText(a) + valueToText(b);
+          return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/':
+          if (b === 0) throw new RuntimeError('Division by zero', line, 'Check that the divisor is not 0 before dividing');
+          return a / b;
+        case '%':
+          if (b === 0) throw new RuntimeError('Modulo by zero', line);
+          return a % b;
+        case '<': return a < b;
+        case '>': return a > b;
+        case '<=': return a <= b;
+        case '>=': return a >= b;
+        case '==': return a === b;
+        case '!=': return a !== b;
+        default: throw new RuntimeError(`Unknown operator ${op}`, line);
+      }
+    }
+
+    let pc = 0;
+    let steps = 0;
+    try {
+      while (pc < quads.length) {
+        if (++steps > MAX_STEPS) {
+          throw new RuntimeError(`Program stopped after ${MAX_STEPS.toLocaleString()} steps (probably an endless loop)`,
+            quads[pc].line, 'Make sure the WHILE condition eventually becomes false');
+        }
+        const q = quads[pc];
+        let jump = null;
+
+        switch (q.op) {
+          case 'assign': set(q.result, get(q.arg1)); break;
+          case 'neg': set(q.result, -get(q.arg1)); break;
+          case 'not': set(q.result, !get(q.arg1)); break;
+          case 'label': break;
+          case 'goto': jump = q.result.name; break;
+          case 'ifFalse': if (!get(q.arg1)) jump = q.result.name; break;
+          case 'ifTrue': if (get(q.arg1)) jump = q.result.name; break;
+          case 'param': params.push(get(q.arg1)); break;
+          case 'call': {
+            const name = q.arg1.v;
+            const n = get(q.arg2);
+            const args = params.splice(params.length - n, n);
+            if (name === 'print') {
+              output.push({ kind: 'print', line: q.line, text: args.map(valueToText).join(' ') });
+            } else {
+              set(q.result, BUILTINS[name](q.line, ...args));
+            }
+            break;
+          }
+          case 'load': {
+            const ds = data[q.arg1.v];
+            set(q.result, ds);
+            break;
+          }
+          case 'len': set(q.result, get(q.arg1).length); break;
+          case 'newlist': set(q.result, []); break;
+          case 'newrec': set(q.result, {}); break;
+          case 'copy': {
+            const src = get(q.arg1);
+            const rec = {};
+            Object.keys(LANGUAGE.fields).forEach((f) => { rec[f] = src[f]; });
+            set(q.result, rec);
+            break;
+          }
+          case 'getrow': set(q.result, get(q.arg1)[get(q.arg2)]); break;
+          case 'getfield': set(q.result, get(q.arg1)[q.arg2.v]); break;
+          case 'setfield': get(q.result)[q.arg2.v] = get(q.arg1); break;
+          case 'append': get(q.arg1).push(get(q.arg2)); break;
+          case 'sort': {
+            const dir = q.arg2.v === 'DESC' ? -1 : 1;
+            get(q.arg1).sort((x, y) => {
+              const a = x.__sortkey;
+              const b = y.__sortkey;
+              if (typeof a === 'string') return a.localeCompare(b) * dir;
+              return (a - b) * dir;
+            });
+            break;
+          }
+          case 'limit': {
+            const n = get(q.arg2);
+            if (!Number.isInteger(n) || n < 1) {
+              throw new RuntimeError(`LIMIT must be a positive whole number, but it is ${valueToText(n)}`, q.line);
+            }
+            const list = get(q.arg1);
+            if (list.length > n) list.length = n;
+            break;
+          }
+          case 'display': {
+            const list = get(q.arg1);
+            output.push({
+              kind: 'table',
+              line: q.line,
+              columns: q.columns,
+              rows: list.map((rec) => q.columns.map((c) => rec[c]))
+            });
+            break;
+          }
+          case 'halt': pc = quads.length; continue;
+          default:
+            if (q.result) set(q.result, arith(q.op, get(q.arg1), get(q.arg2), q.line));
+        }
+
+        pc = jump !== null ? labels[jump] : pc + 1;
+      }
+    } catch (e) {
+      if (!(e instanceof RuntimeError)) throw e;
+      return {
+        output,
+        steps,
+        variables: snapshot(vars),
+        errors: [new CompileError('Runtime', e.message, e.line, 1, e.hint)]
+      };
+    }
+    return { output, steps, variables: snapshot(vars), errors: [] };
+  }
+
+  function snapshot(vars) {
+    const out = {};
+    for (const [k, v] of vars) out[k] = v;
+    return out;
+  }
+
+  P.execute = execute;
+  P.valueToText = valueToText;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - data.js
+ * --------------------------------------------------------------
+ * SAMPLE dataset of 30 PSX-listed companies used when running
+ * PSXQL programs. The company names and sectors are real, but the
+ * PRICES, VOLUMES and RATIOS ARE MADE UP FOR DEMONSTRATION ONLY and
+ * are not live market data.
+ *
+ * 60 days of price history are generated with a fixed random seed,
+ * so every run gives the same results (important for testing).
+ * To use real data, replace BASE with real values and history.
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+  const DAYS = P.LANGUAGE.historyDays;
+
+  // symbol, company name, sector, latest close, P/E, dividend yield %, avg volume, trend (daily drift)
+  const BASE = [
+    ['OGDC',  'Oil & Gas Development Co.',    'Oil & Gas',   215.40,  4.1, 7.2,  9.5e6,  0.004],
+    ['PPL',   'Pakistan Petroleum Ltd.',       'Oil & Gas',   168.25,  4.6, 5.9,  8.1e6,  0.003],
+    ['MARI',  'Mari Energies Ltd.',            'Oil & Gas',   612.80,  9.8, 4.1,  1.2e6,  0.002],
+    ['POL',   'Pakistan Oilfields Ltd.',       'Oil & Gas',   585.10,  7.9, 11.6, 0.6e6, -0.001],
+    ['MCB',   'MCB Bank Ltd.',                 'Banks',       298.60,  6.2, 10.9, 1.8e6,  0.002],
+    ['HBL',   'Habib Bank Ltd.',               'Banks',       236.90,  4.8, 7.8,  3.4e6,  0.003],
+    ['UBL',   'United Bank Ltd.',              'Banks',       355.20,  5.9, 9.6,  2.2e6,  0.004],
+    ['MEBL',  'Meezan Bank Ltd.',              'Banks',       402.75,  6.8, 8.3,  2.0e6,  0.003],
+    ['BAHL',  'Bank AL Habib Ltd.',            'Banks',       156.30,  5.1, 9.9,  1.1e6,  0.001],
+    ['NBP',   'National Bank of Pakistan',     'Banks',       118.45,  3.7, 0.0,  12.4e6, 0.006],
+    ['LUCK',  'Lucky Cement Ltd.',             'Cement',     1098.50, 11.2, 1.6,  0.9e6,  0.005],
+    ['DGKC',  'D.G. Khan Cement Co.',          'Cement',      174.80, 13.5, 0.0,  6.7e6,  0.007],
+    ['MLCF',  'Maple Leaf Cement Factory',     'Cement',       92.15,  8.7, 0.0,  14.9e6, 0.006],
+    ['KOHC',  'Kohat Cement Co.',              'Cement',      412.30,  7.4, 2.4,  0.7e6,  0.002],
+    ['FCCL',  'Fauji Cement Co.',              'Cement',       48.60,  7.9, 3.1,  18.2e6, 0.004],
+    ['CHCC',  'Cherat Cement Co.',             'Cement',      286.90,  6.9, 2.8,  0.8e6, -0.002],
+    ['ENGRO', 'Engro Holdings Ltd.',           'Fertilizer',  455.70, 10.4, 6.5,  1.5e6,  0.001],
+    ['FFC',   'Fauji Fertilizer Co.',          'Fertilizer',  392.40,  8.1, 9.4,  3.0e6,  0.003],
+    ['EFERT', 'Engro Fertilizers Ltd.',        'Fertilizer',  212.65,  7.3, 12.1, 2.6e6,  0.000],
+    ['HUBC',  'The Hub Power Co.',             'Power',       148.90,  4.3, 13.8, 7.3e6, -0.001],
+    ['KEL',   'K-Electric Ltd.',               'Power',         6.12, 25.0, 0.0,  95.0e6, 0.005],
+    ['SYS',   'Systems Ltd.',                  'Technology',  168.35, 17.6, 1.9,  4.2e6, -0.003],
+    ['TRG',   'TRG Pakistan Ltd.',             'Technology',   71.80, 30.5, 0.0,  11.6e6, -0.004],
+    ['PSO',   'Pakistan State Oil Co.',        'OMC',         421.55,  5.6, 3.6,  5.1e6,  0.003],
+    ['ATRL',  'Attock Refinery Ltd.',          'Refinery',    744.10,  6.1, 4.0,  1.0e6,  0.001],
+    ['ILP',   'Interloop Ltd.',                'Textile',      78.20,  9.3, 5.2,  2.8e6, -0.002],
+    ['NML',   'Nishat Mills Ltd.',             'Textile',     133.40,  5.2, 4.5,  1.9e6,  0.002],
+    ['SEARL', 'The Searle Co.',                'Pharma',      104.65, 21.4, 0.0,  9.8e6,  0.005],
+    ['AGP',   'AGP Ltd.',                      'Pharma',      198.30, 12.7, 2.2,  0.5e6,  0.001],
+    ['INDU',  'Indus Motor Co.',               'Automobile', 2045.00,  9.6, 6.8,  0.2e6,  0.002]
+  ];
+
+  // Small deterministic random number generator (mulberry32)
+  function rng(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const r2 = (v) => Math.round(v * 100) / 100;
+
+  function buildStocks() {
+    const random = rng(441); // seed = course code CSC-441
+    return BASE.map(([symbol, name, sector, lastClose, pe, dy, avgVol, drift]) => {
+      // random walk of closing prices, then scaled so the last close = lastClose
+      const raw = [1];
+      for (let d = 1; d < DAYS; d++) {
+        const shock = (random() - 0.5) * 0.04;
+        raw.push(raw[d - 1] * (1 + drift + shock));
+      }
+      const scale = lastClose / raw[DAYS - 1];
+      const close = raw.map((v) => r2(v * scale));
+      const open = [];
+      const high = [];
+      const low = [];
+      const volume = [];
+      for (let d = 0; d < DAYS; d++) {
+        const o = d === 0 ? close[0] * (1 - drift) : close[d - 1] * (1 + (random() - 0.5) * 0.01);
+        open.push(r2(o));
+        high.push(r2(Math.max(o, close[d]) * (1 + random() * 0.012)));
+        low.push(r2(Math.min(o, close[d]) * (1 - random() * 0.012)));
+        volume.push(Math.round(avgVol * (0.5 + random())));
+      }
+      const last = DAYS - 1;
+      const shares = (avgVol * 400 + 2e8 * random()) ; // made-up share count
+      return {
+        symbol,
+        name,
+        sector,
+        open: open[last],
+        high: high[last],
+        low: low[last],
+        close: close[last],
+        volume: volume[last],
+        pe,
+        eps: r2(close[last] / pe),
+        dividend_yield: dy,
+        market_cap: r2((close[last] * shares) / 1e9),
+        history: { open, high, low, close, volume }
+      };
+    });
+  }
+
+  P.DATA = { stocks: buildStocks() };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - compiler.js   (the compiler driver)
+ * --------------------------------------------------------------
+ * Runs all phases in order. If a phase finds errors, compilation
+ * stops there and the errors of that phase are reported.
+ *
+ *   source ─► Lexical ─► Syntax ─► Semantic ─► Optimization ─► ICG ─► Execution
+ *             tokens     AST       typed AST    optimized AST   TAC    output
+ */
+(function (root) {
+  'use strict';
+  const P = (root.PSXQL = root.PSXQL || {});
+
+  const PHASES = ['lexical', 'syntax', 'semantic', 'optimization', 'icg', 'execution'];
+  const PHASE_TITLES = {
+    lexical: 'Lexical Analysis',
+    syntax: 'Syntax Analysis',
+    semantic: 'Semantic Analysis',
+    optimization: 'Code Optimization',
+    icg: 'Intermediate Code',
+    execution: 'Execution'
+  };
+
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  function compile(source, options) {
+    const opts = Object.assign({ execute: true, data: P.DATA }, options || {});
+    const result = { phases: {}, errors: [], warnings: [], stoppedAt: null, success: false };
+
+    function run(name, fn) {
+      const t0 = now();
+      const out = fn();
+      out.ms = now() - t0;
+      out.ok = !out.errors || out.errors.length === 0;
+      result.phases[name] = out;
+      if (out.warnings) result.warnings.push(...out.warnings);
+      if (!out.ok) {
+        result.errors.push(...out.errors);
+        result.stoppedAt = name;
+      }
+      return out;
+    }
+
+    const lex = run('lexical', () => P.tokenize(source));
+    if (!lex.ok) return result;
+
+    const syn = run('syntax', () => P.parse(lex.tokens));
+    if (!syn.ok) return result;
+
+    const sem = run('semantic', () => P.analyze(syn.ast));
+    if (!sem.ok) return result;
+
+    const opt = run('optimization', () => P.optimize(sem.ast));
+    if (!opt.ok) return result;
+
+    const icg = run('icg', () => {
+      const g = P.generateTAC(opt.ast);
+      g.text = P.tacListing(g.quads);
+      g.errors = [];
+      return g;
+    });
+
+    if (opts.execute) {
+      run('execution', () => P.execute(icg.quads, opts.data));
+      if (result.stoppedAt) return result;
+    }
+
+    result.success = true;
+    return result;
+  }
+
+  P.compile = compile;
+  P.PHASES = PHASES;
+  P.PHASE_TITLES = PHASE_TITLES;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/* Generated by tools/build-examples.js - do not edit by hand. */
+(function (root) {
+  const P = (root.PSXQL = root.PSXQL || {});
+  P.EXAMPLES = [
+  {
+    "file": "01_basics.psxq",
+    "title": "Example 1: variables, arithmetic, IF / ELSE and WHILE",
+    "valid": true,
+    "code": "// Example 1: variables, arithmetic, IF / ELSE and WHILE\nnumber shares = 500;\nnumber buyPrice = 92.15;\nnumber sellPrice = 104.50;\nstring stock = \"MLCF\";\n\nnumber profit = (sellPrice - buyPrice) * shares;\nPRINT \"Profit on\", stock, \"=\", profit;\n\nIF (profit > 5K) {\n    PRINT \"Good trade!\";\n} ELSE IF (profit > 0) {\n    PRINT \"Small profit\";\n} ELSE {\n    PRINT \"Loss\";\n}\n\n// How many years to double money at 18% return per year?\nnumber money = 100000;\nnumber years = 0;\nWHILE (money < 200K) {\n    money = money * 1.18;\n    years = years + 1;\n}\nPRINT \"Money doubles in\", years, \"years\";\n"
+  },
+  {
+    "file": "02_value_screener.psxq",
+    "title": "Example 2: find cheap, liquid cement stocks",
+    "valid": true,
+    "code": "// Example 2: find cheap, liquid cement stocks\nnumber maxPE = 10;\nnumber minVolume = 1M;\nstring mySector = \"Cement\";\n\nFIND stocks\nWHERE sector == mySector AND pe < maxPE AND volume > minVolume\nSORT BY pe ASC\nSHOW symbol, name, close, pe, volume;\n"
+  },
+  {
+    "file": "03_momentum.psxq",
+    "title": "Example 3: momentum screen using price history functions",
+    "valid": true,
+    "code": "// Example 3: momentum screen using price history functions\nnumber days = 20;\n\nFIND stocks\nWHERE close > sma(close, 50) AND change(close, days) > 2\nSORT BY change(close, days) DESC\nLIMIT 5\nSHOW symbol, sector, close, round(sma(close, 50), 2), round(change(close, days), 2);\n"
+  },
+  {
+    "file": "04_dividend_banks.psxq",
+    "title": "Example 4: high dividend banks + a simple income calculation",
+    "valid": true,
+    "code": "// Example 4: high dividend banks + a simple income calculation\nnumber investment = 500K;\nnumber minYield = 8;\n\nFIND stocks\nWHERE sector == \"Banks\" AND dividend_yield >= minYield\nSORT BY dividend_yield DESC\nSHOW symbol, close, dividend_yield, round(dividend_yield * 500K / 100, 0);\n\nnumber yearlyIncome = investment * minYield / 100;\nPRINT \"At least Rs.\", yearlyIncome, \"per year from\", investment;\n\nbool isGood = yearlyIncome >= 40K AND minYield > 5;\nIF (isGood) {\n    PRINT \"These banks meet the income goal\";\n}\n"
+  },
+  {
+    "file": "05_full_demo.psxq",
+    "title": "Example 5: every feature of PSXQL in one program",
+    "valid": true,
+    "code": "// Example 5: every feature of PSXQL in one program\n/* Block comments\n   are also allowed */\nnumber budget = 2 * 250K + 0;      // folded to 500000 by the optimizer\nnumber riskLimit = 15;\nstring label = \"Top picks\";\nbool debug = false;\n\nIF (debug AND 10 > 20) {          // always false -> removed by dead code elimination\n    PRINT \"debug mode\";\n}\n\nPRINT label, \"for a budget of Rs.\", budget;\n\nFIND stocks\nWHERE (pe < riskLimit AND dividend_yield > 4) OR sector == \"Technology\"\nSORT BY market_cap DESC\nLIMIT 8\nSHOW symbol, sector, close, pe, dividend_yield, market_cap;\n\nFIND stocks\nWHERE close < max(high, 60) * 0.9 AND NOT (sector == \"Power\")\nSORT BY symbol\nLIMIT 5\nSHOW symbol, close, max(high, 60), min(low, 60);\n\nnumber count = 0;\nWHILE (count < 3) {\n    number lot = (count + 1) * 100;\n    PRINT \"Lot\", count + 1, \"=\", lot, \"shares\";\n    count = count + 1;\n}\n"
+  },
+  {
+    "file": "06_show_all.psxq",
+    "title": "Example 6: SHOW * and the default columns",
+    "valid": true,
+    "code": "// Example 6: SHOW * and the default columns\nFIND stocks WHERE symbol == \"LUCK\" SHOW *;\nFIND stocks WHERE sector == \"Fertilizer\";\n"
+  },
+  {
+    "file": "e01_lexical_errors.psxq",
+    "title": "Invalid 1: lexical errors (bad characters, bad numbers, unclosed string)",
+    "valid": false,
+    "code": "// Invalid 1: lexical errors (bad characters, bad numbers, unclosed string)\nnumber price = 12.5.3;\nnumber 2fast = 10;\nstring s = \"Cement;\nnumber x = 5 @ 2;\nbool ok = price > 5 && x < 3;\n"
+  },
+  {
+    "file": "e02_missing_semicolon.psxq",
+    "title": "Invalid 2: missing semicolons and missing braces",
+    "valid": false,
+    "code": "// Invalid 2: missing semicolons and missing braces\nnumber a = 10\nnumber b = 20;\nPRINT a + b\nIF (a > b) PRINT a;\n"
+  },
+  {
+    "file": "e03_bad_query.psxq",
+    "title": "Invalid 3: broken FIND queries",
+    "valid": false,
+    "code": "// Invalid 3: broken FIND queries\nFIND stocks WHERE pe < SHOW symbol;\nFIND stocks SHOW symbol WHERE pe < 10;\nFIND stocks SORT pe DESC;\nFIND WHERE close > 100;\n"
+  },
+  {
+    "file": "e04_undeclared.psxq",
+    "title": "Invalid 4: undeclared variables (with spelling suggestions)",
+    "valid": false,
+    "code": "// Invalid 4: undeclared variables (with spelling suggestions)\nnumber minVolume = 1M;\nFIND stocks WHERE volume > minVolum SHOW symbol;\ntotal = 50;\nPRINT count;\n"
+  },
+  {
+    "file": "e05_type_errors.psxq",
+    "title": "Invalid 5: data type errors",
+    "valid": false,
+    "code": "// Invalid 5: data type errors\nnumber x = \"hello\";\nstring title = 25;\nbool flag = 5 + true;\nIF (x) { PRINT \"yes\"; }\nnumber y = 10;\ny = y > 5;\nFIND stocks WHERE sector > 5 SHOW symbol;\nFIND stocks WHERE pe SHOW symbol;\n"
+  },
+  {
+    "file": "e06_fields_functions.psxq",
+    "title": "Invalid 6: fields and functions used wrongly",
+    "valid": false,
+    "code": "// Invalid 6: fields and functions used wrongly\nPRINT close;\nnumber avg = sma(close, 20);\nFIND stocks WHERE dividend > 5 SHOW symbol;\nFIND stocks WHERE sma(sector, 20) > 100 SHOW symbol;\nFIND stocks WHERE close > sma(close, 500) SHOW symbol;\nFIND stocks WHERE avrage(close, 5) > 1 SHOW symbol;\nFIND stock WHERE pe < 10;\n"
+  },
+  {
+    "file": "e07_declarations.psxq",
+    "title": "Invalid 7: declaration errors",
+    "valid": false,
+    "code": "// Invalid 7: declaration errors\nnumber price = 100;\nnumber price = 200;\nnumber pe = 8;\nstring sma = \"x\";\nclose = 50;\nFIND stocks WHERE pe < 10 LIMIT 0 SHOW symbol;\n"
+  },
+  {
+    "file": "e08_division_by_zero.psxq",
+    "title": "Invalid 8: division by a constant zero is caught at compile time",
+    "valid": false,
+    "code": "// Invalid 8: division by a constant zero is caught at compile time\nnumber total = 1000;\nnumber parts = total / (5 - 5);\nPRINT parts;\n"
+  },
+  {
+    "file": "e09_runtime_error.psxq",
+    "title": "Invalid 9: division by zero that can only be found while running",
+    "valid": false,
+    "code": "// Invalid 9: division by zero that can only be found while running\nnumber shares = 0;\nnumber cost = 50000;\nPRINT \"Average cost:\", cost / shares;\n"
+  }
+];
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/*
+ * PSXQL Compiler - ui.js
+ * --------------------------------------------------------------
+ * The browser interface, organised in three steps:
+ *   1. Your code   - editor with syntax colours and example programs
+ *   2. Result      - program output, or a plain list of mistakes
+ *   3. Phases      - the 6 compiler phases as stations on a line;
+ *                    click one to see what that phase did
+ */
+(function () {
+  'use strict';
+  const P = window.PSXQL;
+  const L = P.LANGUAGE;
+  const $ = (id) => document.getElementById(id);
+
+  const source = $('source');
+  const highlight = $('highlight');
+  const gutter = $('gutter');
+
+  let result = null;      // last compile result
+  let selected = 'lexical';
+  let tacMode = 'tac';
+
+  // Plain-language description of each phase
+  const PHASE_INFO = {
+    lexical: {
+      name: 'Lexical Analysis', short: 'Finds the words',
+      explain: 'The <b>lexer</b> reads your code letter by letter and cuts it into small pieces called <b>tokens</b>, like words in a sentence. Each token gets a type: keyword, identifier (name), operator, constant (value) or separator.'
+    },
+    syntax: {
+      name: 'Syntax Analysis', short: 'Checks the grammar',
+      explain: 'The <b>parser</b> checks that the tokens follow the grammar rules of PSXQL, the same way a teacher checks sentence grammar. It then builds a <b>parse tree</b> (AST) that shows how the parts of your code fit together.'
+    },
+    semantic: {
+      name: 'Semantic Analysis', short: 'Checks the meaning',
+      explain: 'This phase checks the <b>meaning</b> of your code: every variable must be declared before use, and types must match (for example, you cannot store text in a number variable). Every variable is recorded in the <b>symbol table</b> below.'
+    },
+    optimization: {
+      name: 'Optimization', short: 'Simplifies the code',
+      explain: 'The <b>optimizer</b> simplifies your code before it runs. For example, it calculates <code>2 * 250K</code> once (giving 500000) and removes code that can never run, like <code>IF (false) { ... }</code>.'
+    },
+    icg: {
+      name: 'Intermediate Code', short: 'Makes small steps',
+      explain: 'The tree is turned into <b>three-address code</b>: very small instructions with at most one operator each, like <code>t1 = pe &lt; 10</code>. <b>t1, t2</b> are temporary variables and <b>L1, L2</b> are labels to jump to.'
+    },
+    execution: {
+      name: 'Execution', short: 'Runs the code',
+      explain: 'A small <b>virtual machine</b> runs the three-address code one instruction at a time, on the sample stock data. The output you see in the <b>Result</b> box comes from here.'
+    }
+  };
+
+  // ---------- small helpers ----------
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  function fmt(v) {
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'number') {
+      if (Number.isInteger(v)) return Math.abs(v) >= 10000 ? v.toLocaleString('en-US') : String(v);
+      return (Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+    return String(v);
+  }
+
+  function table(headers, rows, numCols) {
+    const nums = numCols || [];
+    return `<div class="scroll"><table><tr>${headers.map((h, i) => `<th class="${nums.includes(i) ? 'num' : ''}">${esc(h)}</th>`).join('')}</tr>` +
+      rows.map((r) => `<tr>${r.map((c, i) => `<td class="${nums.includes(i) ? 'num' : ''}">${c}</td>`).join('')}</tr>`).join('') +
+      '</table></div>';
+  }
+
+  // ---------- editor colouring ----------
+  const WORD_RE = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:[^"\\\n]|\\.)*"?)|(\b\d+(?:\.\d+)?[kKmMbB]?\b)|([A-Za-z_][A-Za-z0-9_]*)(?=(\s*\())?|(==|!=|<=|>=|[+\-*/%=<>])/g;
+
+  function colour(text) {
+    let out = '';
+    let last = 0;
+    text.replace(WORD_RE, (m, com, str, num, word, call, op, offset) => {
+      out += esc(text.slice(last, offset));
+      last = offset + m.length;
+      let cls = '';
+      if (com) cls = 'hl-com';
+      else if (str) cls = 'hl-str';
+      else if (num) cls = 'hl-num';
+      else if (op) cls = 'hl-op';
+      else if (word) {
+        const w = word.toLowerCase();
+        if (L.keywords.includes(w) || L.wordOperators.includes(w)) cls = 'hl-kw';
+        else if (L.booleans.includes(w)) cls = 'hl-bool';
+        else if (call && L.functions[word]) cls = 'hl-fn';
+        else if (L.fields[word] !== undefined) cls = 'hl-field';
+      }
+      out += cls ? `<span class="${cls}">${esc(m)}</span>` : esc(m);
+      return m;
+    });
+    return out + esc(text.slice(last)) + '\n\n';
+  }
+
+  function refreshEditor() {
+    highlight.innerHTML = colour(source.value);
+    const bad = new Set(result ? result.errors.map((e) => e.line) : []);
+    const n = source.value.split('\n').length;
+    let g = '';
+    for (let i = 1; i <= n; i++) g += bad.has(i) ? `<span class="err">${i}</span>\n` : `${i}\n`;
+    gutter.innerHTML = g + '\n';
+    syncScroll();
+  }
+
+  function syncScroll() {
+    highlight.scrollTop = source.scrollTop;
+    highlight.scrollLeft = source.scrollLeft;
+    gutter.scrollTop = source.scrollTop;
+  }
+
+  function goToLine(line) {
+    const lines = source.value.split('\n');
+    let start = 0;
+    for (let i = 0; i < line - 1 && i < lines.length; i++) start += lines[i].length + 1;
+    source.focus();
+    source.setSelectionRange(start, start + (lines[line - 1] || '').length);
+    const lh = parseFloat(getComputedStyle(source).lineHeight) || 23;
+    source.scrollTop = Math.max(0, (line - 4) * lh);
+    syncScroll();
+    source.closest('.card').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  // ---------- run ----------
+  function run() {
+    result = P.compile(source.value);
+    selected = result.success ? selected : result.stoppedAt;
+    refreshEditor();
+    renderResult();
+    renderLine();
+    renderPhase();
+  }
+
+  // ---------- step 2: result ----------
+  function renderResult() {
+    const r = result;
+    let html = '';
+    if (r.success) {
+      html += `<div class="banner ok"><div class="big">&#10003;</div><div><b>Your program ran without any mistakes</b>
+        <span>All 6 phases passed. The output is below.</span></div></div>`;
+      html += outputHtml(r.phases.execution.output);
+    } else {
+      const n = r.errors.length;
+      const phaseNo = P.PHASES.indexOf(r.stoppedAt) + 1;
+      html += `<div class="banner bad"><div class="big">!</div><div><b>Found ${n} mistake${n === 1 ? '' : 's'}. Fix ${n === 1 ? 'it' : 'them'} and press Run again.</b>
+        <span>The compiler stopped at Phase ${phaseNo}: ${PHASE_INFO[r.stoppedAt].name}. Click a mistake to jump to its line.</span></div></div>`;
+      html += r.errors.map((e) => mistake(e, false)).join('');
+      if (r.phases.execution && r.phases.execution.output.length) {
+        html += '<div class="sub-title">Output before the error</div>' + outputHtml(r.phases.execution.output);
+      }
+    }
+    if (r.warnings.length) {
+      html += '<div class="sub-title">Warnings (these do not stop the program)</div>' + r.warnings.map((w) => mistake(w, true)).join('');
+    }
+    $('result').innerHTML = html;
+  }
+
+  function mistake(e, isWarning) {
+    return `<button type="button" class="mistake ${isWarning ? 'warn' : ''}" data-line="${e.line}">
+      <span class="ln">Line ${e.line}</span><span class="msg">${esc(e.message)}</span>
+      ${e.hint ? `<span class="fix">How to fix: ${esc(e.hint)}</span>` : ''}</button>`;
+  }
+
+  function outputHtml(output) {
+    if (!output.length) return '<div class="empty">The program ran but printed nothing. Use PRINT or FIND to show results.</div>';
+    let html = '';
+    let prints = [];
+    const flush = () => {
+      if (prints.length) html += `<div><div class="sub-title">Printed messages</div><div class="printed" style="margin-top:10px">${prints.map((p) => esc(p.text)).join('\n')}</div></div>`;
+      prints = [];
+    };
+    output.forEach((o) => {
+      if (o.kind === 'print') { prints.push(o); return; }
+      flush();
+      html += `<div class="query"><header><span>FIND query on line ${o.line}</span><span><b>${o.rows.length}</b> stock${o.rows.length === 1 ? '' : 's'} found</span></header>`;
+      if (!o.rows.length) { html += '<div class="empty">No stocks matched this query.</div></div>'; return; }
+      const nums = o.columns.map((c, i) => (typeof o.rows[0][i] === 'number' ? i : -1)).filter((i) => i >= 0);
+      html += table(o.columns, o.rows.map((row) => row.map((v) => esc(fmt(v)))), nums) + '</div>';
+    });
+    flush();
+    return html;
+  }
+
+  // ---------- step 3: line of phases ----------
+  function renderLine() {
+    $('line').innerHTML = P.PHASES.map((name, i) => {
+      const p = result.phases[name];
+      const state = !p ? 'skip' : p.ok ? 'ok' : 'bad';
+      const mark = state === 'ok' ? '&#10003;' : state === 'bad' ? '!' : i + 1;
+      return `<button type="button" role="tab" class="station ${state} ${name === selected ? 'sel' : ''}" data-phase="${name}" aria-selected="${name === selected}">
+        <span class="dot">${mark}</span><span class="name">${i + 1}. ${PHASE_INFO[name].name}</span><span class="what">${PHASE_INFO[name].short}</span></button>`;
+    }).join('');
+  }
+
+  function renderPhase() {
+    const info = PHASE_INFO[selected];
+    const p = result.phases[selected];
+    let html = `<h3>Phase ${P.PHASES.indexOf(selected) + 1}: ${info.name}</h3><p class="explain">${info.explain}</p>`;
+    if (!p) {
+      html += `<div class="not-run">This phase did not run, because the compiler stopped earlier at <b>${PHASE_INFO[result.stoppedAt].name}</b>. Fix the mistakes shown in the Result box first.</div>`;
+    } else {
+      const views = { lexical: viewTokens, syntax: viewTree, semantic: viewSymbols, optimization: viewOptimization, icg: viewTAC, execution: viewExecution };
+      html += views[selected](p);
+    }
+    $('phaseView').innerHTML = html;
+  }
+
+  function failedNote(p) {
+    return p.ok ? '' : `<div class="not-run" style="margin-bottom:14px">This phase found ${p.errors.length} mistake(s). They are listed in the Result box.</div>`;
+  }
+
+  function viewTokens(p) {
+    const tokens = p.tokens.filter((t) => t.category !== 'EOF');
+    const cats = ['KEYWORD', 'IDENTIFIER', 'OPERATOR', 'CONSTANT', 'SEPARATOR'];
+    const names = { KEYWORD: 'Keywords', IDENTIFIER: 'Identifiers', OPERATOR: 'Operators', CONSTANT: 'Constants', SEPARATOR: 'Separators' };
+    const count = (c) => tokens.filter((t) => t.category === c).length;
+    return failedNote(p) +
+      `<div class="chips"><div class="chip"><b>${tokens.length}</b>Total tokens</div>${cats.map((c) => `<div class="chip"><b>${count(c)}</b>${names[c]}</div>`).join('')}</div>` +
+      table(['Line', 'Token', 'Type'],
+        tokens.map((t) => [t.line, `<span class="code">${esc(t.lexeme)}</span>`, `<span class="cat cat-${t.category}">${t.category}</span>`]), [0]);
+  }
+
+  function viewTree(p) {
+    if (!p.ok) return failedNote(p) + '<p class="muted">No tree could be built because the grammar is wrong somewhere.</p>';
+    return '<p class="muted" style="margin-top:0">Read it from top to bottom. Each branch is a part of your code. The word after the colon is the data type found in Phase 3. Click a line to fold it.</p>' +
+      `<ul class="tree">${node(p.ast, '')}</ul>`;
+  }
+
+  function lbl(kind, value, type, role) {
+    return `${role ? `<span class="n-role">${esc(role)}: </span>` : ''}<span class="n-kind">${kind}</span>${value !== '' ? ' ' + esc(value) : ''}${type && type !== 'error' ? ` <span class="n-type">: ${type}</span>` : ''}`;
+  }
+
+  function branch(head, kids) {
+    const k = kids.filter(Boolean);
+    return k.length ? `<li><details open><summary>${head}</summary><ul>${k.join('')}</ul></details></li>` : `<li>${head}</li>`;
+  }
+
+  function node(n, role) {
+    if (!n) return '';
+    switch (n.kind) {
+      case 'Program': return branch(lbl('Program', '', '', role), n.body.map((s) => node(s, '')));
+      case 'VarDecl': return branch(lbl('Declare', `${n.varType} ${n.name}`, '', role), [node(n.init, 'value')]);
+      case 'Assign': return branch(lbl('Assign', n.name, '', role), [node(n.value, 'value')]);
+      case 'Print': return branch(lbl('Print', '', '', role), n.args.map((a) => node(a, '')));
+      case 'Block': return branch(lbl('Block', '', '', role), n.body.map((s) => node(s, '')));
+      case 'If': return branch(lbl('If', '', '', role), [node(n.condition, 'condition'), node(n.thenBranch, 'then'), node(n.elseBranch, 'else')]);
+      case 'While': return branch(lbl('While', '', '', role), [node(n.condition, 'condition'), node(n.body, 'body')]);
+      case 'Find': return branch(lbl('Find', n.dataset, '', role), [
+        n.where ? node(n.where, 'where') : '',
+        n.sort ? node(n.sort.expr, `sort by (${n.sort.dir})`) : '',
+        n.limit ? node(n.limit, 'limit') : '',
+        n.show === '*' ? `<li>${lbl('Show', 'all fields', '', '')}</li>` : n.show ? branch(lbl('Show', '', '', ''), n.show.map((s) => node(s, ''))) : ''
+      ]);
+      case 'Binary': return branch(lbl('Operator', n.op, n.type, role), [node(n.left, 'left'), node(n.right, 'right')]);
+      case 'Unary': return branch(lbl('Operator', n.op, n.type, role), [node(n.operand, '')]);
+      case 'Literal': return `<li>${lbl('Value', n.raw !== undefined ? n.raw : String(n.value), n.type || n.valueType, role)}</li>`;
+      case 'Ident': return `<li>${lbl(n.isField || n.isSeries ? 'Field' : 'Variable', n.name, n.type, role)}</li>`;
+      case 'Call': return branch(lbl('Function', `${n.name}()`, n.type, role), n.args.map((a) => node(a, '')));
+      default: return '';
+    }
+  }
+
+  function viewSymbols(p) {
+    let html = failedNote(p);
+    if (!p.symbols.length) return html + '<p class="muted">This program has no variables.</p>';
+    html += '<h4 style="margin:0 0 8px">Symbol table</h4>';
+    return html + table(['Variable', 'Type', 'Where it lives', 'Declared on line', 'Times used'],
+      p.symbols.map((s) => [`<span class="code">${esc(s.name)}</span>`, s.type, s.level === 0 ? 'whole program' : `inside the block on line ${esc(s.scope.match(/line (\d+)/)[1])}`, s.line, s.uses]), [3, 4]);
+  }
+
+  function viewOptimization(p) {
+    let html = failedNote(p);
+    if (!p.log.length) return html + '<p class="muted">Nothing could be simplified in this program, so the code is used as it is.</p>';
+    return html + table(['Line', 'What was done', 'Before', 'After'],
+      p.log.map((o) => [o.line, esc(o.rule), `<span class="code">${esc(o.before)}</span>`, `<span class="code">${esc(o.after)}</span>`]), [0]);
+  }
+
+  function viewTAC(p) {
+    let html = `<div class="chips"><div class="chip"><b>${p.quads.length}</b>Instructions</div><div class="chip"><b>${p.tempCount}</b>Temporary variables</div><div class="chip"><b>${p.labelCount}</b>Labels</div></div>`;
+    html += `<div class="toggle"><button type="button" data-tac="tac" class="${tacMode === 'tac' ? 'on' : ''}">Three-address code</button><button type="button" data-tac="quad" class="${tacMode === 'quad' ? 'on' : ''}">Quadruples table</button></div>`;
+    if (tacMode === 'tac') {
+      html += `<div class="tac">${p.quads.map((q, i) => q.op === 'label'
+        ? `<div><span class="i">${i}</span><span class="lbl">${esc(P.tacLine(q))}</span></div>`
+        : `<div><span class="i">${i}</span><span class="ins">${esc(P.tacLine(q))}</span></div>`).join('')}</div>`;
+    } else {
+      html += table(['#', 'op', 'arg1', 'arg2', 'result'], P.quadrupleRows(p.quads).map((r, i) => [i, ...r.map((c) => `<span class="code">${esc(c)}</span>`)]), [0]);
+    }
+    return html;
+  }
+
+  function viewExecution(p) {
+    let html = failedNote(p);
+    html += `<div class="chips"><div class="chip"><b>${p.steps.toLocaleString('en-US')}</b>Instructions run</div><div class="chip"><b>${p.output.length}</b>Output blocks</div></div>`;
+    const vars = Object.keys(p.variables);
+    if (vars.length) {
+      html += '<h4 style="margin:0 0 8px">Final values of your variables</h4>' +
+        table(['Variable', 'Value'], vars.map((v) => [`<span class="code">${esc(v)}</span>`, esc(fmt(p.variables[v]))]));
+    }
+    return html;
+  }
+
+  // ---------- quick guide ----------
+  function renderGuide() {
+    const syntax = [
+      ['Make a variable', 'number price = 120.5;'],
+      ['Text and true/false', 'string s = "Cement";   bool ok = true;'],
+      ['Short numbers', '5K = 5,000    2.5M = 2,500,000    1B'],
+      ['Change a variable', 'price = price * 2;'],
+      ['Print', 'PRINT "Total:", price;'],
+      ['If / else', 'IF (price > 100) { ... } ELSE { ... }'],
+      ['Loop', 'WHILE (i < 10) { i = i + 1; }'],
+      ['Find stocks', 'FIND stocks WHERE pe < 10 SORT BY pe ASC LIMIT 5 SHOW symbol, close;'],
+      ['Operators', '+ - * / %    == != < > <= >=    AND OR NOT'],
+      ['Comments', '// one line      /* many lines */']
+    ];
+    $('guide').innerHTML =
+      '<div><h4>Syntax</h4>' + table(['To do this', 'Write this'], syntax.map(([a, b]) => [esc(a), `<span class="code">${esc(b)}</span>`])) + '</div>' +
+      '<div><h4>Stock fields (only inside FIND)</h4>' + table(['Field', 'Type', 'Meaning'],
+        Object.keys(L.fields).map((f) => [`<span class="code">${f}</span>`, L.fields[f], esc(L.fieldDescriptions[f])])) + '</div>' +
+      '<div><h4>Functions</h4>' + table(['Function', 'Where', 'Meaning'],
+        Object.keys(L.functions).map((f) => {
+          const [sig, meaning] = L.functions[f].description.split(' - ');
+          return [`<span class="code">${esc(sig)}</span>`, L.functions[f].rowOnly ? 'inside FIND' : 'anywhere', esc(meaning)];
+        })) + '</div>' +
+      `<details><summary>Full grammar (EBNF)</summary><pre style="margin-top:10px">${esc(L.grammar)}</pre></details>`;
+  }
+
+  // ---------- examples ----------
+  function loadExamples() {
+    const opt = (e) => `<option value="${P.EXAMPLES.indexOf(e)}">${esc(e.title.replace(/^(Example|Invalid) \d+:\s*/, ''))}</option>`;
+    $('examples').innerHTML =
+      `<option value="" disabled>Choose an example...</option>
+      <optgroup label="Working programs">${P.EXAMPLES.filter((e) => e.valid).map(opt).join('')}</optgroup>
+      <optgroup label="Programs with mistakes (to see errors)">${P.EXAMPLES.filter((e) => !e.valid).map(opt).join('')}</optgroup>`;
+  }
+
+  function useExample(i) {
+    source.value = P.EXAMPLES[i].code.replace(/^\n/, '');
+    source.scrollTop = 0;
+    selected = 'lexical';
+    run();
+  }
+
+  // ---------- events ----------
+  source.addEventListener('input', refreshEditor);
+  source.addEventListener('scroll', syncScroll);
+  source.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      source.setRangeText('    ', source.selectionStart, source.selectionEnd, 'end');
+      refreshEditor();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+  $('runBtn').addEventListener('click', run);
+  $('clearBtn').addEventListener('click', () => { source.value = ''; result = null; refreshEditor(); source.focus(); });
+  $('examples').addEventListener('change', (e) => useExample(Number(e.target.value)));
+  $('result').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-line]');
+    if (b) goToLine(Number(b.dataset.line));
+  });
+  $('line').addEventListener('click', (e) => {
+    const b = e.target.closest('.station');
+    if (!b || !result) return;
+    selected = b.dataset.phase;
+    renderLine();
+    renderPhase();
+  });
+  $('phaseView').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tac]');
+    if (!b) return;
+    tacMode = b.dataset.tac;
+    renderPhase();
+  });
+
+  // ---------- start ----------
+  loadExamples();
+  renderGuide();
+  const first = P.EXAMPLES.findIndex((e) => e.file === '02_value_screener.psxq');
+  $('examples').value = String(first);
+  useExample(first);
+  window.PSXQL_UI = { run, useExample, select: (name) => { selected = name; renderLine(); renderPhase(); } };
+})();
+
+</script>
+</body>
+</html>

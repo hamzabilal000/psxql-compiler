@@ -1,0 +1,17 @@
+// expect: ok
+// Example 4: high dividend banks + a simple income calculation
+number investment = 500K;
+number minYield = 8;
+
+FIND stocks
+WHERE sector == "Banks" AND dividend_yield >= minYield
+SORT BY dividend_yield DESC
+SHOW symbol, close, dividend_yield, round(dividend_yield * 500K / 100, 0);
+
+number yearlyIncome = investment * minYield / 100;
+PRINT "At least Rs.", yearlyIncome, "per year from", investment;
+
+bool isGood = yearlyIncome >= 40K AND minYield > 5;
+IF (isGood) {
+    PRINT "These banks meet the income goal";
+}

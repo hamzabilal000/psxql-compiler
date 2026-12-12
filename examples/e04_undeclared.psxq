@@ -1,0 +1,6 @@
+// expect: error semantic "Did you mean 'minVolume'?"
+// Invalid 4: undeclared variables (with spelling suggestions)
+number minVolume = 1M;
+FIND stocks WHERE volume > minVolum SHOW symbol;
+total = 50;
+PRINT count;

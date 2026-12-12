@@ -1,0 +1,33 @@
+// expect: ok
+// Example 5: every feature of PSXQL in one program
+/* Block comments
+   are also allowed */
+number budget = 2 * 250K + 0;      // folded to 500000 by the optimizer
+number riskLimit = 15;
+string label = "Top picks";
+bool debug = false;
+
+IF (debug AND 10 > 20) {          // always false -> removed by dead code elimination
+    PRINT "debug mode";
+}
+
+PRINT label, "for a budget of Rs.", budget;
+
+FIND stocks
+WHERE (pe < riskLimit AND dividend_yield > 4) OR sector == "Technology"
+SORT BY market_cap DESC
+LIMIT 8
+SHOW symbol, sector, close, pe, dividend_yield, market_cap;
+
+FIND stocks
+WHERE close < max(high, 60) * 0.9 AND NOT (sector == "Power")
+SORT BY symbol
+LIMIT 5
+SHOW symbol, close, max(high, 60), min(low, 60);
+
+number count = 0;
+WHILE (count < 3) {
+    number lot = (count + 1) * 100;
+    PRINT "Lot", count + 1, "=", lot, "shares";
+    count = count + 1;
+}

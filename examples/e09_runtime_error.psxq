@@ -1,0 +1,5 @@
+// expect: error execution "Division by zero"
+// Invalid 9: division by zero that can only be found while running
+number shares = 0;
+number cost = 50000;
+PRINT "Average cost:", cost / shares;

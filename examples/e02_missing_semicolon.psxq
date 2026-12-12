@@ -1,0 +1,6 @@
+// expect: error syntax "Missing ';'"
+// Invalid 2: missing semicolons and missing braces
+number a = 10
+number b = 20;
+PRINT a + b
+IF (a > b) PRINT a;

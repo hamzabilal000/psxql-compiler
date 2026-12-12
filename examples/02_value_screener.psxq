@@ -1,0 +1,10 @@
+// expect: ok
+// Example 2: find cheap, liquid cement stocks
+number maxPE = 10;
+number minVolume = 1M;
+string mySector = "Cement";
+
+FIND stocks
+WHERE sector == mySector AND pe < maxPE AND volume > minVolume
+SORT BY pe ASC
+SHOW symbol, name, close, pe, volume;

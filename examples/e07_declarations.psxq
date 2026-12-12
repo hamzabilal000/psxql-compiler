@@ -1,0 +1,8 @@
+// expect: error semantic "already declared"
+// Invalid 7: declaration errors
+number price = 100;
+number price = 200;
+number pe = 8;
+string sma = "x";
+close = 50;
+FIND stocks WHERE pe < 10 LIMIT 0 SHOW symbol;

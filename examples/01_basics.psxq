@@ -1,0 +1,26 @@
+// expect: ok
+// Example 1: variables, arithmetic, IF / ELSE and WHILE
+number shares = 500;
+number buyPrice = 92.15;
+number sellPrice = 104.50;
+string stock = "MLCF";
+
+number profit = (sellPrice - buyPrice) * shares;
+PRINT "Profit on", stock, "=", profit;
+
+IF (profit > 5K) {
+    PRINT "Good trade!";
+} ELSE IF (profit > 0) {
+    PRINT "Small profit";
+} ELSE {
+    PRINT "Loss";
+}
+
+// How many years to double money at 18% return per year?
+number money = 100000;
+number years = 0;
+WHILE (money < 200K) {
+    money = money * 1.18;
+    years = years + 1;
+}
+PRINT "Money doubles in", years, "years";

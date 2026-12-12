@@ -1,0 +1,5 @@
+// expect: error optimization "Division by zero"
+// Invalid 8: division by a constant zero is caught at compile time
+number total = 1000;
+number parts = total / (5 - 5);
+PRINT parts;

@@ -1,0 +1,12 @@
+{
+  "name": "psxql-compiler",
+  "version": "1.0.0",
+  "description": "PSXQL - a mini compiler for a stock-screening language (CSC-441 Compiler Construction project)",
+  "author": "Hamza Bilal (FA23-BCS-233)",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "examples": "node tools/build-examples.js",
+    "build": "node tools/build-examples.js && node tools/build-single-file.js"
+  }
+}

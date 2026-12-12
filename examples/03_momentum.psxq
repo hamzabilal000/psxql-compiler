@@ -1,0 +1,9 @@
+// expect: ok
+// Example 3: momentum screen using price history functions
+number days = 20;
+
+FIND stocks
+WHERE close > sma(close, 50) AND change(close, days) > 2
+SORT BY change(close, days) DESC
+LIMIT 5
+SHOW symbol, sector, close, round(sma(close, 50), 2), round(change(close, days), 2);
